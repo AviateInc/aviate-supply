@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+package-lock.json
+next-env.d.ts
+*.tsbuildinfo
+.env*
+# Applied migration contents are immutable; checksums must stay unchanged.
+db/**/*.sql
