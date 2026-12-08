@@ -14,13 +14,7 @@ export async function POST(request: Request) {
         if (catalog.mode === "live") return Response.json({ error: "Live checkout is not enabled. Payment, shipping, tax and order approval configuration are pending." }, { status: 503 });
         const cart = priceCart(items, catalog.products);
 
-        return Response.json({
-            reference: `DEMO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
-            subtotalCents: cart.subtotalCents,
-            currency: "USD",
-            persisted: false,
-            charged: false,
-        }, { headers: { "Cache-Control": "no-store" } });
+        return Response.json({ reference: `DEMO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, subtotalCents: cart.subtotalCents, currency: "USD", persisted: false, charged: false }, { headers: { "Cache-Control": "no-store" } });
     } catch {
         return Response.json({ error: "Invalid cart. Check item quantities and availability." }, { status: 400 });
     }
