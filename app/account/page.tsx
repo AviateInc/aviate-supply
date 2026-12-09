@@ -70,9 +70,7 @@ export default async function Account() {
                         Manage your password, multi-factor authentication and
                         active sign-in sessions in your secure account settings.
                     </p>
-                    <a className="button navy" href={`${settings.issuer}/account/`}>
-                        Manage security settings
-                    </a>
+                    <a className="button navy" href={`${settings.issuer}/account/`}>Manage security settings</a>
                 </section>
 
                 <section className="account-card">
@@ -100,9 +98,7 @@ export default async function Account() {
             </div>
 
             <div className="account-actions">
-                <Link className="button gold" href="/">
-                    Explore the catalog
-                </Link>
+                <Link className="button gold" href="/">Explore the catalog</Link>
 
                 <form method="post" action="/api/auth/logout">
                     <button type="submit" className="account-sign-out">
