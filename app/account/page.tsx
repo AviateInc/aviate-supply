@@ -68,8 +68,8 @@ export default async function Account() {
                     <ShieldCheck size={25} />
                     <h2>Sign-in & security</h2>
                     <p>
-                        Manage your password, multi-factor authentication and
-                        active sign-in sessions in your secure account settings.
+                        Manage your password, Microsoft Authenticator and active
+                        sign-in sessions in your secure account settings.
                     </p>
                     <a
                         className="button navy"
@@ -85,13 +85,25 @@ export default async function Account() {
                     {session.organizations.length ? (
                         <ul className="membership-list">
                             {session.organizations.map((organization) => (
-                                <li key={`${organization.id}:${organization.role}`}>
-                                    <Link href={ "/account/organizations/" + organization.id }>
+                                <li
+                                    key={`${organization.id}:${organization.role}`}
+                                >
+                                    <Link
+                                        href={
+                                            "/account/organizations/" +
+                                            organization.id
+                                        }
+                                    >
                                         <strong>{organization.name}</strong>
                                     </Link>
 
                                     <span>
-                                        {organization.role === "organization-admin" ? "Organization administrator" : organization.role === "approver" ? "Purchasing approver" : "Buyer"}
+                                        {organization.role ===
+                                        "organization-admin"
+                                            ? "Organization administrator"
+                                            : organization.role === "approver"
+                                              ? "Purchasing approver"
+                                              : "Buyer"}
                                     </span>
                                 </li>
                             ))}
@@ -112,7 +124,7 @@ export default async function Account() {
                         Staff workspace
                     </Link>
                 )}
-                
+
                 <Link className="button gold" href="/">
                     Explore the catalog
                 </Link>

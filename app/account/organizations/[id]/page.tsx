@@ -7,7 +7,10 @@ import AccountFrame from "../../../account-frame";
 
 export const metadata = { title: "Business account | Aviate Supply" };
 export const dynamic = "force-dynamic";
-export default async function Organization({ params }: {
+
+export default async function Organization({
+    params,
+}: {
     params: Promise<{ id: string }>;
 }) {
     const session = await currentAccount();

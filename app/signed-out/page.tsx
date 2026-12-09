@@ -3,9 +3,8 @@ import { ShieldCheck } from "lucide-react";
 import AccountFrame from "../account-frame";
 
 export const metadata = { title: "Signed out | Aviate Supply" };
-export default async function SignedOut({
-    searchParams,
-}: {
+
+export default async function SignedOut({ searchParams }: {
     searchParams: Promise<{ provider?: string }>;
 }) {
     const { provider } = await searchParams;
@@ -16,7 +15,7 @@ export default async function SignedOut({
                 <ShieldCheck size={38} />
 
                 <span className="eyebrow dark">UNTIL NEXT TIME</span>
-                <h1>You’re signed out.</h1>
+                <h1>You{"’"}re signed out.</h1>
                 <p>Your Aviate Supply account session has ended.</p>
 
                 {provider === "unavailable" && (

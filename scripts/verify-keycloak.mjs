@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { totp } from "./lib/totp.mjs";
 import { readFile, cp } from "node:fs/promises";
 import { parseEnv } from "node:util";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
@@ -45,6 +46,11 @@ let child;
 let closed;
 let adminToken;
 let fixtureId;
+let fixtureOtpSecret;
+let lastOtpStep = -1;
+function fixtureCode(time = Date.now()) {
+    return totp(fixtureOtpSecret, time, 6, "utf8");
+}
 const fixtureTag = randomUUID();
 const username = "aviate-e2e-" + fixtureTag;
 const password = randomBytes(32).toString("base64url");
@@ -140,6 +146,46 @@ async function startApplicationIfNeeded() {
     }
     throw new Error("Temporary app server startup timed out");
 }
+async function followProvider(response) {
+    for (let i = 0; i < 8 && [302, 303].includes(response.status); i++) {
+        const next = new URL(response.headers.get("location"), provider);
+        if (next.origin !== provider) return response;
+        response = await browser(next, providerCookies);
+    }
+    return response;
+}
+async function submitOtp(html, code, enrollment = false) {
+    const form = html.match(
+        /<form\b[^>]*id="kc-(?:totp-settings|otp-login)-form"[^>]*>/,
+    )?.[0];
+    assert.ok(
+        form,
+        "Keycloak must require authenticator enrollment or verification",
+    );
+    const action = new URL(
+        form.match(/action="([^"]+)"/)[1].replaceAll("&amp;", "&"),
+        provider,
+    );
+    assert.equal(action.origin, provider);
+    const data = new URLSearchParams({
+        [enrollment ? "totp" : "otp"]: code,
+        login: "Sign in",
+    });
+    if (enrollment) {
+        data.set("totpSecret", fixtureOtpSecret);
+        data.set("userLabel", "Temporary MFA verification fixture");
+    }
+    return followProvider(
+        await browser(action, providerCookies, {
+            method: "POST",
+            headers: {
+                origin: provider,
+                "content-type": "application/x-www-form-urlencoded",
+            },
+            body: data,
+        }),
+    );
+}
 async function signIn() {
     const begin = await browser(
         new URL("/api/auth/login", origin),
@@ -201,7 +247,7 @@ async function signIn() {
         provider,
         "Never send test credentials to another origin",
     );
-    const authenticated = await browser(submit, providerCookies, {
+    let authenticated = await browser(submit, providerCookies, {
         method: "POST",
         headers: {
             origin: provider,
@@ -214,9 +260,80 @@ async function signIn() {
             login: "Sign in",
         }),
     });
+    authenticated = await followProvider(authenticated);
+    assert.equal(
+        authenticated.status,
+        200,
+        "Password alone must not finish authentication",
+    );
+    let mfaHtml = await authenticated.text();
+    const beforeMfa = await browser(
+        new URL("/api/auth/session", origin),
+        appCookies,
+    );
+    assert.equal(
+        (await beforeMfa.json()).authenticated,
+        false,
+        "Password alone must not create an app session",
+    );
+    if (!fixtureOtpSecret) {
+        assert.ok(mfaHtml.includes("Set up Microsoft Authenticator"));
+        assert.ok(mfaHtml.includes("Other account"));
+        assert.ok(mfaHtml.includes("kc-totp-secret-qr-code"));
+        fixtureOtpSecret = mfaHtml.match(
+            /name="totpSecret"\s+value="([^"]+)"/,
+        )?.[1];
+        assert.ok(
+            fixtureOtpSecret,
+            "Enrollment must provide a private fixture seed",
+        );
+        const wrong = ((Number(fixtureCode()) + 1) % 1000000)
+            .toString()
+            .padStart(6, "0");
+        const rejected = await submitOtp(mfaHtml, wrong, true);
+        assert.equal(
+            rejected.status,
+            200,
+            "An invalid enrollment code must be rejected",
+        );
+        mfaHtml = await rejected.text();
+        authenticated = await submitOtp(mfaHtml, fixtureCode(), true);
+        console.log(
+            "PASS branded Microsoft Authenticator enrollment requires a valid code",
+        );
+    } else {
+        const wrong = ((Number(fixtureCode()) + 1) % 1000000)
+            .toString()
+            .padStart(6, "0");
+        let rejected = await submitOtp(mfaHtml, wrong);
+        assert.equal(rejected.status, 200, "An incorrect OTP must be rejected");
+        mfaHtml = await rejected.text();
+        // Respect Keycloak quick-login protection while testing deliberate failures.
+        await new Promise((resolve) => setTimeout(resolve, 1300));
+        rejected = await submitOtp(mfaHtml, fixtureCode(Date.now() - 120000));
+        assert.equal(rejected.status, 200, "An expired OTP must be rejected");
+        mfaHtml = await rejected.text();
+        const stillAnonymous = await browser(
+            new URL("/api/auth/session", origin),
+            appCookies,
+        );
+        assert.equal((await stillAnonymous.json()).authenticated, false);
+        await new Promise((resolve) => setTimeout(resolve, 1300));
+        // A code already consumed at enrollment must not be reused at a second login.
+        const wait =
+            lastOtpStep === Math.floor(Date.now() / 30000)
+                ? 30000 - (Date.now() % 30000) + 200
+                : 0;
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        authenticated = await submitOtp(mfaHtml, fixtureCode());
+        console.log(
+            "PASS password-only, incorrect and expired OTP cannot create an Aviate session",
+        );
+    }
+    lastOtpStep = Math.floor(Date.now() / 30000);
     assert.ok(
         [302, 303].includes(authenticated.status),
-        "Keycloak must complete test-account authentication",
+        "Valid MFA must complete authentication",
     );
     const callback = new URL(authenticated.headers.get("location"));
     assert.equal(callback.origin, origin.origin);

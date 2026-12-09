@@ -42,11 +42,15 @@ These checkmarks mean code/configuration exists; they do not establish productio
 
 The initial implementation now includes an OIDC library-backed PKCE/state/nonce flow; verified signed identity tokens; PostgreSQL user/session/membership storage; encrypted refresh tokens; serialized refresh, session rotation and logout; a protected account profile; local setup automation; an optional Keycloak/PostgreSQL Compose stack; and Aviate-styled app/login forms. Protocol tests use a signed mock issuer; database tests use an isolated in-process PostgreSQL engine. See [keycloak.md](keycloak.md).
 
-Local Docker services, migrations and real Keycloak sign-in, role mapping, session persistence, signed back-channel logout and app logout were verified on December 9, 2026. Browser/theme acceptance, SMTP/registration setup, mandatory staff MFA, complete administrative permissions, production deployment and Grainger's partner-approved authorization are still pending. The detailed identity tasks below remain open until their complete acceptance requirements are satisfied.
+Local Docker services, migrations and real Keycloak sign-in, role mapping, session persistence, signed back-channel logout and app logout were verified on December 9, 2026. Browser/theme acceptance, SMTP/registration setup, physical-phone MFA acceptance and recovery procedures, complete administrative permissions, production deployment and Grainger's partner-approved authorization are still pending. The detailed identity tasks below remain open until their complete acceptance requirements are satisfied.
 
 ## Staff and organization implementation checkpoint
 
 A protected staff overview and paginated read-only organization directory now enforce explicit application permissions. Business-account pages recheck live database membership and restrict member identity details to organization administrators. Account navigation exposes only permitted workspaces; no self-service staff grants or commerce mutations are enabled. See [permissions.md](permissions.md) for the role matrix, verification and remaining acceptance. This advances ID-07, ID-08, ORG-10 and ADM-01; their broader acceptance remains open.
+
+## MFA implementation checkpoint
+
+Required password plus Microsoft Authenticator-compatible TOTP is configured for all local Aviate Supply users, including staff. The branded enrollment and OTP forms retain native Keycloak logic. Existing sessions were revoked when applying the policy. See [mfa.md](mfa.md) for local setup, verification and supervised recovery. This advances the MFA portion of ID-09; invitations, audited staff lifecycle operations, recovery acceptance and production deployment remain open.
 
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 

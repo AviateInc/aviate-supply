@@ -3,7 +3,10 @@ import AccountFrame from "../account-frame";
 import type { AccountSession } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 
-export default function WorkspaceFrame({ session, children }: {
+export default function WorkspaceFrame({
+    session,
+    children,
+}: {
     session: AccountSession;
     children: React.ReactNode;
 }) {

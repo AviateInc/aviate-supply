@@ -3,19 +3,28 @@ import { redirect } from "next/navigation";
 import { PackageCheck, ShieldCheck, Building2 } from "lucide-react";
 import AccountFrame from "../account-frame";
 import SignInForm from "./sign-in-form";
-import { authConfigured, authSettings, safeReturnTo } from "@/lib/auth/settings";
+import {
+    authConfigured,
+    authSettings,
+    safeReturnTo,
+} from "@/lib/auth/settings";
 
 export const metadata = { title: "Sign in | Aviate Supply" };
 export const dynamic = "force-dynamic";
 
-export default async function SignIn({ searchParams }: {
+export default async function SignIn({
+    searchParams,
+}: {
     searchParams: Promise<{ error?: string; returnTo?: string }>;
 }) {
     const params = await searchParams;
     const configured = authConfigured();
     const settings = configured ? authSettings() : null;
 
-    if (settings && (await headers()).get("host") !== new URL(settings.origin).host) {
+    if (
+        settings &&
+        (await headers()).get("host") !== new URL(settings.origin).host
+    ) {
         const canonical = new URL("/sign-in", settings.origin);
         canonical.searchParams.set("returnTo", safeReturnTo(params.returnTo));
 
@@ -23,7 +32,12 @@ export default async function SignIn({ searchParams }: {
         redirect(canonical.href);
     }
 
-    const message = params.error === "unavailable" ? "Secure sign-in is temporarily unavailable. Please try again shortly." : params.error === "signin_failed" ? "We couldn’t complete sign-in. Try again and make sure your email address is verified." : null;
+    const message =
+        params.error === "unavailable"
+            ? "Secure sign-in is temporarily unavailable. Please try again shortly."
+            : params.error === "signin_failed"
+              ? "We couldn’t complete sign-in. Try again and make sure your email address is verified."
+              : null;
 
     return (
         <AccountFrame>

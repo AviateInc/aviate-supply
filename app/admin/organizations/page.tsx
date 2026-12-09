@@ -42,10 +42,10 @@ export default async function Organizations({ searchParams }: {
                 </p>
             </section>
 
-            {result.organizations.length ? (
+            { result.organizations.length ? (
                 <div className="workspace-table">
                     <table>
-                        <caption>Organizations ? page {result.page}</caption>
+                        <caption>Organizations ? page { result.page }</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Organization</th>
@@ -54,13 +54,13 @@ export default async function Organizations({ searchParams }: {
                             </tr>
                         </thead>
                         <tbody>
-                            {result.organizations.map((org) => (
-                                <tr key={org.id}>
-                                    <th scope="row">{org.name}</th>
+                            { result.organizations.map((org) => (
+                                <tr key={ org.id }>
+                                    <th scope="row">{ org.name }</th>
                                     <td>
-                                        {org.kind === "buyer" ? "Procurement buyer" : "Customer"}
+                                        { org.kind === "buyer" ? "Procurement buyer" : "Customer" }
                                     </td>
-                                    <td>{org.members}</td>
+                                    <td>{ org.members }</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -69,9 +69,7 @@ export default async function Organizations({ searchParams }: {
             ) : (
                 <section className="account-card">
                     <h2>
-                        {result.page === 1
-                            ? "No organizations yet"
-                            : "No organizations on this page"}
+                        { result.page === 1 ? "No organizations yet" : "No organizations on this page" }
                     </h2>
                     <p>
                         Business accounts will appear here after they have been
@@ -81,20 +79,14 @@ export default async function Organizations({ searchParams }: {
             )}
 
             <nav className="account-actions" aria-label="Organization pages">
-                {result.page > 1 && (
-                    <Link
-                        className="button navy"
-                        href={"/admin/organizations?page=" + (result.page - 1)}
-                    >
+                { result.page > 1 && (
+                    <Link className="button navy" href={"/admin/organizations?page=" + (result.page - 1)}>
                         Previous
                     </Link>
                 )}
-                
-                {result.hasNext && (
-                    <Link
-                        className="button navy"
-                        href={"/admin/organizations?page=" + (result.page + 1)}
-                    >
+
+                { result.hasNext && (
+                    <Link className="button navy" href={"/admin/organizations?page=" + (result.page + 1)}>
                         Next
                     </Link>
                 )}

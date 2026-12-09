@@ -13,7 +13,7 @@ The account page links to /admin only for staff roles. Every staff page independ
 | platform-admin                                | Staff overview, directory and visibility of planned workspaces     |
 | customer, buyer, approver, organization-admin | Account and explicitly assigned business accounts; no staff access |
 
-Assign staff roles deliberately through the aviate-supply-web client in Keycloak. There is no self-service privilege assignment. Permissions describe read access only; they do not authorize unimplemented mutations, exports or supplier operations. Token role changes reach an existing session on refresh; operator offboarding must revoke provider sessions (back-channel logout) as well as remove roles. Mandatory staff MFA remains outstanding.
+Assign staff roles deliberately through the aviate-supply-web client in Keycloak. There is no self-service privilege assignment. Permissions describe read access only; they do not authorize unimplemented mutations, exports or supplier operations. Token role changes reach an existing session on refresh; operator offboarding must revoke provider sessions (back-channel logout) as well as remove roles. Required password + TOTP MFA now protects all realm users locally; see [mfa.md](mfa.md). Physical-phone and production acceptance remain outstanding.
 
 ## Business-account boundaries
 
@@ -25,4 +25,4 @@ The staff directory lists organization names, kinds and distinct member counts i
 
 ## Verification and remaining acceptance
 
-Automated PostgreSQL tests cover fabricated cross-organization session claims, missing/deleted membership, disabled users, member-detail restrictions and staff role separation. The real Keycloak test additionally verifies buyer denial and support access to staff pages. The built-app UI check covers anonymous redirects. Visual/mobile/keyboard acceptance, MFA, audited membership provisioning and future action-level permissions remain open.
+Automated PostgreSQL tests cover fabricated cross-organization session claims, missing/deleted membership, disabled users, member-detail restrictions and staff role separation. The real Keycloak test additionally verifies buyer denial and support access to staff pages. The built-app UI check covers anonymous redirects. Visual/mobile/keyboard and physical-phone MFA acceptance, audited membership provisioning and future action-level permissions remain open.

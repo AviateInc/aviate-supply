@@ -198,3 +198,23 @@ body,
         margin-bottom: 24px;
     }
 }
+
+#kc-totp-settings {
+    padding-left: 22px;
+    line-height: 1.7;
+}
+#kc-totp-settings > li {
+    margin-bottom: 20px;
+}
+#kc-totp-secret-qr-code {
+    max-width: 100%;
+    height: auto;
+    background: white;
+    padding: 12px;
+    border-radius: 6px;
+}
+#kc-totp-secret-key {
+    display: block;
+    overflow-wrap: anywhere;
+    color: var(--av-ink);
+}

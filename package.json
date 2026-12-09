@@ -19,7 +19,9 @@
         "test:auth-ui": "node scripts/check-auth-ui.mjs",
         "auth:check": "tsx scripts/check-auth.ts",
         "auth:cleanup": "tsx scripts/cleanup-auth.ts",
-        "test:keycloak": "node scripts/verify-keycloak.mjs"
+        "test:keycloak": "node scripts/verify-keycloak.mjs",
+        "auth:mfa:check": "node scripts/configure-mfa.mjs",
+        "auth:mfa:apply": "node scripts/configure-mfa.mjs --apply"
     },
     "dependencies": {
         "@tailwindcss/postcss": "^4.3.5",

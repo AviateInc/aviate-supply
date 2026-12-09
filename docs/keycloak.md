@@ -38,7 +38,7 @@ The identity database has its own service, volume, database name and database us
 4. Confirm the account's business memberships are empty until an authorized administrator provisions them in PostgreSQL. No membership or staff role is derived from email.
 5. Test incorrect credentials, cancellation, expired login state, session expiry, refresh and provider logout before production acceptance.
 
-Self-registration is disabled in the initial realm. Configure SMTP for verification/recovery before enabling public registration. Client roles can be assigned in Keycloak, but this integration does not expose business administration screens or auto-enable privileged application functions. MFA enrollment can be managed through account security; mandatory staff MFA/step-up enforcement remains a production requirement.
+Self-registration is disabled in the initial realm. Configure SMTP for verification/recovery before enabling public registration. Client roles can be assigned in Keycloak, but this integration does not expose business administration screens or auto-enable privileged application functions. Password plus Microsoft Authenticator-compatible TOTP is required for all realm users locally. The branded setup page guides first-time enrollment. See [mfa.md](mfa.md) for setup, rollout and supervised recovery; production and physical-phone acceptance remain pending.
 
 ### Running the app in Docker
 
