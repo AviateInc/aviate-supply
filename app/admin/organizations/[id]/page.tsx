@@ -1,3 +1,5 @@
+import { listInvitations } from "@/lib/invitations";
+import InvitationPanel from "../invitation-panel";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/session";
@@ -10,7 +12,9 @@ import OrganizationForm from "../organization-form";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Manage organization | Aviate Supply" };
 
-export default async function Organization({ params }: {
+export default async function Organization({
+    params,
+}: {
     params: Promise<{ id: string }>;
 }) {
     const session = await currentAccount();
@@ -34,6 +38,10 @@ export default async function Organization({ params }: {
         throw error;
     }
 
+    const invitationData = await listInvitations(
+        session,
+        result.organization.id,
+    );
     return (
         <WorkspaceFrame session={session}>
             <Link href="/admin/organizations">All organizations</Link>
@@ -53,23 +61,70 @@ export default async function Organization({ params }: {
                 <OrganizationForm organizationId={result.organization.id} />
             </section>
 
+            <InvitationPanel
+                organizationId={result.organization.id}
+                invitations={invitationData.invitations.map((invite) => ({
+                    ...invite,
+                    expiresAt: invite.expires_at.toISOString(),
+                }))}
+            />
+            <section className="account-card">
+                <h2>Invitation activity</h2>
+                <p>Latest 25 invitation events.</p>
+                {invitationData.events.length ? (
+                    <ul className="membership-list">
+                        {invitationData.events.map((event) => (
+                            <li key={event.id}>
+                                <strong>{event.actor}</strong>
+                                <p>
+                                    {event.action}: {event.email}
+                                </p>
+                                <time dateTime={event.created_at.toISOString()}>
+                                    {event.created_at
+                                        .toISOString()
+                                        .replace("T", " ")
+                                        .slice(0, 19)}{" "}
+                                    UTC
+                                </time>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p>No invitation activity yet.</p>
+                )}
+            </section>
             <section className="account-card">
                 <h2>Members{result.hasMore ? " (first 100)" : ""}</h2>
 
                 {result.members.length ? (
                     <ul className="membership-list">
-                        { result.members.map((member) => (
-                            <li key={ member.id }>
-                                <strong>{ member.name }</strong>
+                        {result.members.map((member) => (
+                            <li key={member.id}>
+                                <strong>{member.name}</strong>
                                 <p>
-                                    { member.email }
-                                    { member.disabled ? " (account disabled)" : "" }
+                                    {member.email}
+                                    {member.disabled
+                                        ? " (account disabled)"
+                                        : ""}
                                 </p>
 
-                                { member.roles.map((role) => (
-                                    <div className="organization-role" key={ role }>
-                                        <span>{ role.replaceAll("-", " ") }</span>
-                                        { <OrganizationForm organizationId={ result.organization.id } member={{ email: member.email, role }} /> }
+                                {member.roles.map((role) => (
+                                    <div
+                                        className="organization-role"
+                                        key={role}
+                                    >
+                                        <span>{role.replaceAll("-", " ")}</span>
+                                        {
+                                            <OrganizationForm
+                                                organizationId={
+                                                    result.organization.id
+                                                }
+                                                member={{
+                                                    email: member.email,
+                                                    role,
+                                                }}
+                                            />
+                                        }
                                     </div>
                                 ))}
                             </li>
@@ -84,19 +139,22 @@ export default async function Organization({ params }: {
                 <h2>Recent changes</h2>
                 <p>Latest 25 changes, newest first.</p>
 
-                { result.events.length ? (
+                {result.events.length ? (
                     <ul className="membership-list">
-                        { result.events.map((event) => (
-                            <li key={ event.id }>
-                                <strong>{ event.actor }</strong>
+                        {result.events.map((event) => (
+                            <li key={event.id}>
+                                <strong>{event.actor}</strong>
                                 <p>
-                                    { event.action.replaceAll("-", " ") }:{" "}
-                                    { event.target } (
-                                    { event.role.replaceAll("-", " ") })
+                                    {event.action.replaceAll("-", " ")}:{" "}
+                                    {event.target} (
+                                    {event.role.replaceAll("-", " ")})
                                 </p>
 
-                                <time dateTime={ event.created_at.toISOString() }>
-                                    { event.created_at.toISOString().replace("T", " ").slice(0, 19) }{" "}
+                                <time dateTime={event.created_at.toISOString()}>
+                                    {event.created_at
+                                        .toISOString()
+                                        .replace("T", " ")
+                                        .slice(0, 19)}{" "}
                                     UTC
                                 </time>
                             </li>

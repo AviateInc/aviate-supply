@@ -20,4 +20,8 @@ Every successful change appends actor, organization, target user, action, busine
 
 Database tests cover permission denial, issuer separation, transaction rollback, role escalation rejection, request replay, last-administrator protection and audit contents. The real-Keycloak test exercises these HTTP workflows with a disposable MFA-authenticated platform administrator and organization, checks read-only support denial and foreign-origin rejection, then removes only its own fixtures.
 
-Email invitations, acceptance/expiry links, delegated membership administration, search/full member pagination, departments, budgets, purchasing approval workflows, and production/mobile/keyboard acceptance remain separate roadmap work.
+Email delivery and automatic identity provisioning, delegated membership administration, search/full member pagination, departments, budgets, purchasing approval workflows, and production/mobile/keyboard acceptance remain separate roadmap work.
+
+## Invitation extension
+
+Private invitation creation, acceptance, expiry, revocation and audit activity are available to platform administrators. Share links manually while email delivery is pending; see [invitations.md](invitations.md). Existing direct role assignment still requires a user who has signed in at least once.

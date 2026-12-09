@@ -2032,9 +2032,27 @@ body,
     gap: 8px;
     font-size: 14px;
     white-space: nowrap;
+    max-width: 260px;
+    min-width: 0;
+    padding: 10px 14px;
+    border-radius: 4px;
+    background: var(--navy);
+    color: #ffffff;
+}
+.account-link span {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .account-link:hover {
-    color: var(--accent-text);
+    color: #ffffff;
+}
+.account-link.account-link-signed-in,
+.account-link.account-link-signed-in:hover {
+    color: #d4af37;
+}
+.account-link:focus-visible {
+    outline: 2px solid #d4af37;
+    outline-offset: 3px;
 }
 .account-main {
     min-height: calc(100vh - 230px);
@@ -2413,4 +2431,26 @@ body,
 .organization-form button:disabled {
     opacity: 0.6;
     cursor: wait;
+}
+
+.invitation-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 16px;
+    margin: 20px 0;
+}
+.invitation-link label {
+    display: grid;
+    gap: 8px;
+    flex: 1 1 240px;
+}
+.invitation-link input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
 }

@@ -125,6 +125,29 @@ try {
     assert.equal(anonymousMutation.status, 401);
     assert.equal(anonymousMutation.headers.get("cache-control"), "no-store");
     console.log("PASS organization mutations reject anonymous callers");
+    const anonymousInvitation = await fetch(origin + "/api/admin/invitations", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: "{}",
+    });
+    assert.equal(anonymousInvitation.status, 401);
+    const invitePage = await fetch(origin + "/invite");
+    assert.equal(invitePage.status, 200);
+    const inviteHtml = await invitePage.text();
+    assert.ok(inviteHtml.includes("You have been invited."));
+    assert.ok(inviteHtml.includes("no-referrer"));
+    const foreignInvitation = await fetch(origin + "/api/invitations", {
+        method: "POST",
+        headers: {
+            origin: "https://unapproved.invalid",
+            "content-type": "application/json",
+        },
+        body: "{}",
+    });
+    assert.equal(foreignInvitation.status, 403);
+    console.log(
+        "PASS invitation page privacy metadata and anonymous/origin boundaries",
+    );
 
     response = await fetch(origin + "/api/auth/session");
     assert.equal(response.headers.get("cache-control"), "no-store");

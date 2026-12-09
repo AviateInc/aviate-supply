@@ -3,7 +3,11 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function OrganizationForm({ organizationId, member, requestId }: {
+export default function OrganizationForm({
+    organizationId,
+    member,
+    requestId,
+}: {
     organizationId?: string;
     member?: { email: string; role: string };
     requestId?: string;
@@ -15,7 +19,9 @@ export default function OrganizationForm({ organizationId, member, requestId }: 
     const [failed, setFailed] = useState(false);
 
     return (
-        <form className="organization-form" onSubmit={async (event) => {
+        <form
+            className="organization-form"
+            onSubmit={async (event) => {
                 event.preventDefault();
                 if (busy.current) return;
                 busy.current = true;
@@ -26,25 +32,58 @@ export default function OrganizationForm({ organizationId, member, requestId }: 
 
                 const form = event.currentTarget;
                 const data = new FormData(form);
-                const input = member ? { action: "revoke", organizationId, ...member } : organizationId ? { action: "grant", organizationId, email: data.get("email"), role: data.get("role") } : { action: "create", organizationId: requestId, name: data.get("name"), kind: data.get("kind"), email: data.get("email") };
+                const input = member
+                    ? { action: "revoke", organizationId, ...member }
+                    : organizationId
+                      ? {
+                            action: "grant",
+                            organizationId,
+                            email: data.get("email"),
+                            role: data.get("role"),
+                        }
+                      : {
+                            action: "create",
+                            organizationId: requestId,
+                            name: data.get("name"),
+                            kind: data.get("kind"),
+                            email: data.get("email"),
+                        };
 
                 try {
-                    const response = await fetch("/api/admin/organizations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
+                    const response = await fetch("/api/admin/organizations", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify(input),
+                    });
                     const result = await response.json();
 
-                    if (!response.ok) throw Error(result.error || "Could not save the change.");
+                    if (!response.ok) {
+                        throw Error(
+                            result.error || "Could not save the change.",
+                        );
+                    }
 
-                    setMessage(result.changed ? "Change saved." : "Already up to date.");
+                    setMessage(
+                        result.changed
+                            ? "Change saved."
+                            : "Already up to date.",
+                    );
 
                     if (!organizationId) {
-                        router.push("/admin/organizations/" + result.organizationId);
+                        router.push(
+                            "/admin/organizations/" + result.organizationId,
+                        );
                     } else {
                         if (!member) form.reset();
                         router.refresh();
                     }
                 } catch (error) {
                     setFailed(true);
-                    setMessage(error instanceof Error ? error.message : "Could not save the change.");
+                    setMessage(
+                        error instanceof Error
+                            ? error.message
+                            : "Could not save the change.",
+                    );
                 } finally {
                     busy.current = false;
                     setPending(false);
@@ -55,7 +94,12 @@ export default function OrganizationForm({ organizationId, member, requestId }: 
                 <>
                     <label>
                         Organization name
-                        <input name="name" required minLength={2} maxLength={180}/>
+                        <input
+                            name="name"
+                            required
+                            minLength={2}
+                            maxLength={180}
+                        />
                     </label>
 
                     <label>
@@ -71,11 +115,18 @@ export default function OrganizationForm({ organizationId, member, requestId }: 
             {!member && (
                 <>
                     <label>
-                        { organizationId ? "User email" : "Initial administrator email" }
-                        <input name="email" type="email" required maxLength={320}/>
+                        {organizationId
+                            ? "User email"
+                            : "Initial administrator email"}
+                        <input
+                            name="email"
+                            type="email"
+                            required
+                            maxLength={320}
+                        />
                     </label>
 
-                    { organizationId && (
+                    {organizationId && (
                         <label>
                             Role
                             <select name="role">
@@ -90,8 +141,23 @@ export default function OrganizationForm({ organizationId, member, requestId }: 
                 </>
             )}
 
-            <button className="button navy" type="submit" disabled={pending} aria-label={ member ? "Remove " + member.role + " from " + member.email : undefined }>
-                { pending ? "Saving..." : member ? "Remove role" : organizationId ? "Assign role" : "Create organization" }
+            <button
+                className="button navy"
+                type="submit"
+                disabled={pending}
+                aria-label={
+                    member
+                        ? "Remove " + member.role + " from " + member.email
+                        : undefined
+                }
+            >
+                {pending
+                    ? "Saving..."
+                    : member
+                      ? "Remove role"
+                      : organizationId
+                        ? "Assign role"
+                        : "Create organization"}
             </button>
             <p role={failed ? "alert" : "status"}>{message}</p>
         </form>

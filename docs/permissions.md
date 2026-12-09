@@ -30,3 +30,7 @@ Automated PostgreSQL tests cover fabricated cross-organization session claims, m
 ## Organization management extension
 
 Only platform-admin has organizations:manage. Organization creation and existing-user role changes are now available with transactional audit records. Support remains read-only; organization-admin cannot grant platform roles or use staff mutations. See [organization-management.md](organization-management.md) for the complete scope and remaining work.
+
+## Invitation permissions
+
+Only platform-admin can create/list/revoke organization invitations. Acceptance is available to the explicitly invited, enabled user with the matching verified email and issuer. Organization roles cannot become platform roles. See [invitations.md](invitations.md).

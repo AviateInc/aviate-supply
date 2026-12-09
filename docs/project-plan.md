@@ -56,6 +56,10 @@ Required password plus Microsoft Authenticator-compatible TOTP is configured for
 
 Platform administrators can now create organizations with an initial administrator, assign or remove existing-user business roles, and inspect recent audit history. Mutation permissions, issuer boundaries, transaction rollback, request replay and last-active-administrator protection are enforced on the server. See [organization-management.md](organization-management.md). This advances ADM-05, ADM-11, ORG-02 and ID-08; invitations, delegated management, purchasing policies and full acceptance remain open.
 
+## Invitation implementation checkpoint
+
+Platform administrators can now create private, seven-day organization invitation links, review status/activity and revoke pending links. Recipients must sign in with the intended verified identity and explicitly accept; matching membership and audit records commit atomically. Links can be copied and shared manually; email delivery and automatic identity registration remain pending. See [invitations.md](invitations.md). This advances ORG-02 and ID-09 without completing their broader acceptance requirements.
+
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
 ### Aviate customer and staff identity

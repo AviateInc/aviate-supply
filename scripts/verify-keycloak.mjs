@@ -86,8 +86,8 @@ async function browser(url, jar, options = {}) {
     cookies(response, jar);
     return response;
 }
-async function admin(suffix, options = {}) {
-    return fetch(adminBase + suffix, {
+async function admin(suffix, options = {}, retry = true) {
+    const response = await fetch(adminBase + suffix, {
         ...options,
         headers: {
             authorization: "Bearer " + adminToken,
@@ -96,6 +96,32 @@ async function admin(suffix, options = {}) {
         },
         signal: AbortSignal.timeout(15000),
     });
+    if (response.status === 401 && retry) {
+        const renewed = await fetch(
+            provider + "/realms/master/protocol/openid-connect/token",
+            {
+                method: "POST",
+                headers: {
+                    "content-type": "application/x-www-form-urlencoded",
+                },
+                body: new URLSearchParams({
+                    grant_type: "password",
+                    client_id: "admin-cli",
+                    username: docker.KEYCLOAK_ADMIN_USERNAME,
+                    password: docker.KEYCLOAK_ADMIN_PASSWORD,
+                }),
+                signal: AbortSignal.timeout(10000),
+            },
+        );
+        assert.equal(
+            renewed.status,
+            200,
+            "Temporary test operator session must renew for cleanup",
+        );
+        adminToken = (await renewed.json()).access_token;
+        return admin(suffix, options, false);
+    }
+    return response;
 }
 async function applicationReady() {
     try {
@@ -188,7 +214,7 @@ async function submitOtp(html, code, enrollment = false) {
         }),
     );
 }
-async function signIn() {
+async function signIn(returnTo = "/account") {
     const begin = await browser(
         new URL("/api/auth/login", origin),
         appCookies,
@@ -198,7 +224,7 @@ async function signIn() {
                 origin: origin.origin,
                 "content-type": "application/x-www-form-urlencoded",
             },
-            body: new URLSearchParams({ returnTo: "/account", theme: "dark" }),
+            body: new URLSearchParams({ returnTo, theme: "dark" }),
         },
     );
     assert.equal(
@@ -344,7 +370,7 @@ async function signIn() {
     assert.equal(result.status, 303);
     assert.equal(
         new URL(result.headers.get("location")).pathname,
-        "/account",
+        returnTo,
         "The callback must accept the signed identity",
     );
     const context = await browser(
@@ -638,6 +664,128 @@ try {
     console.log(
         "PASS MFA-authenticated platform admin can create organizations and manage audited roles; support, foreign origins and last-admin removal are blocked",
     );
+    async function invitationRequest(
+        path,
+        input,
+        requestOrigin = origin.origin,
+    ) {
+        return browser(new URL(path, origin), appCookies, {
+            method: "POST",
+            headers: {
+                origin: requestOrigin,
+                "content-type": "application/json",
+            },
+            body: JSON.stringify(input),
+        });
+    }
+    const invitationDraft = {
+        action: "create",
+        organizationId: fixtureOrganizationId,
+        email: username + "@example.invalid",
+        role: "approver",
+    };
+    assert.equal(
+        (
+            await invitationRequest(
+                "/api/admin/invitations",
+                invitationDraft,
+                "https://unapproved.invalid",
+            )
+        ).status,
+        403,
+    );
+    const generated = await invitationRequest(
+        "/api/admin/invitations",
+        invitationDraft,
+    );
+    assert.equal(generated.status, 200);
+    const invitation = await generated.json();
+    const invitationUrl = new URL(invitation.url);
+    assert.equal(invitationUrl.pathname, "/invite");
+    assert.equal(invitationUrl.search, "");
+    const privateToken = invitationUrl.hash.slice(1);
+    const storedInvitation = await pool.query(
+        "SELECT token_hash FROM organization_invitations WHERE id=$1",
+        [invitation.id],
+    );
+    assert.ok(
+        storedInvitation.rows[0].token_hash ===
+            createHash("sha256").update(privateToken).digest("hex"),
+        "Only a hash of the invitation token is stored",
+    );
+    const remembered = await invitationRequest("/api/invitations", {
+        action: "remember",
+        token: privateToken,
+    });
+    assert.equal(remembered.status, 200);
+    assert.ok(
+        remembered.headers
+            .getSetCookie()
+            .some(
+                (value) =>
+                    value.includes("HttpOnly") &&
+                    value.includes("Path=/api/invitations"),
+            ),
+    );
+    // Verify the pending invitation survives a complete password + MFA sign-in.
+    assert.equal(
+        (await admin("/users/" + fixtureId + "/logout", { method: "POST" }))
+            .status,
+        204,
+    );
+    providerCookies.clear();
+    await signIn("/invite");
+    const accepted = await invitationRequest("/api/invitations", {
+        action: "accept",
+    });
+    assert.equal(accepted.status, 200);
+    assert.equal((await accepted.json()).organizationId, fixtureOrganizationId);
+    assert.equal(
+        (
+            await pool.query(
+                "SELECT user_id FROM organization_memberships WHERE organization_id=$1 AND role='approver'",
+                [fixtureOrganizationId],
+            )
+        ).rowCount,
+        1,
+    );
+    await invitationRequest("/api/invitations", {
+        action: "remember",
+        token: privateToken,
+    });
+    const replay = await invitationRequest("/api/invitations", {
+        action: "accept",
+    });
+    assert.equal(replay.status, 200);
+    assert.equal((await replay.json()).alreadyAccepted, true);
+    const revokedResponse = await invitationRequest("/api/admin/invitations", {
+        ...invitationDraft,
+        role: "buyer",
+    });
+    assert.equal(revokedResponse.status, 200);
+    const revokedInvitation = await revokedResponse.json();
+    assert.equal(
+        (
+            await invitationRequest("/api/admin/invitations", {
+                action: "revoke",
+                organizationId: fixtureOrganizationId,
+                id: revokedInvitation.id,
+            })
+        ).status,
+        200,
+    );
+    await invitationRequest("/api/invitations", {
+        action: "remember",
+        token: new URL(revokedInvitation.url).hash.slice(1),
+    });
+    assert.equal(
+        (await invitationRequest("/api/invitations", { action: "accept" }))
+            .status,
+        409,
+    );
+    console.log(
+        "PASS invitation hash storage, private handoff through MFA sign-in, verified acceptance, replay and revocation with real PostgreSQL",
+    );
     const end = await browser(new URL("/api/auth/logout", origin), appCookies, {
         method: "POST",
         headers: { origin: origin.origin },
@@ -658,6 +806,11 @@ try {
     try {
         if (fixtureId && adminToken) {
             const existing = await admin("/users/" + fixtureId);
+            assert.equal(
+                existing.status,
+                200,
+                "Temporary identity must remain accessible for guarded cleanup",
+            );
             if (existing.ok) {
                 const record = await existing.json();
                 assert.equal(
@@ -684,6 +837,14 @@ try {
                         owned.rows[0]?.name,
                         "Integration check " + fixtureTag,
                         "Clean up only this run's organization",
+                    );
+                    await pool.query(
+                        "DELETE FROM organization_invitation_events WHERE invitation_id IN (SELECT id FROM organization_invitations WHERE organization_id=$1)",
+                        [fixtureOrganizationId],
+                    );
+                    await pool.query(
+                        "DELETE FROM organization_invitations WHERE organization_id=$1",
+                        [fixtureOrganizationId],
                     );
                     await pool.query(
                         "DELETE FROM organization_audit_events WHERE organization_id=$1",

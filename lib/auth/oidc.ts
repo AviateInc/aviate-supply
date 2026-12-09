@@ -7,7 +7,13 @@ const flowSchema = z.object({
     state: z.string(),
     nonce: z.string(),
     verifier: z.string(),
-    returnTo: z.enum(["/", "/account", "/admin", "/admin/organizations"]),
+    returnTo: z.enum([
+        "/",
+        "/account",
+        "/admin",
+        "/admin/organizations",
+        "/invite",
+    ]),
 });
 
 export type AuthFlow = z.infer<typeof flowSchema>;

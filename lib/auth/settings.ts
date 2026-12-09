@@ -90,7 +90,12 @@ export function authConfigured() {
 }
 
 export function safeReturnTo(value: unknown) {
-    if (value === "/" || value === "/admin" || value === "/admin/organizations")
+    if (
+        value === "/" ||
+        value === "/admin" ||
+        value === "/admin/organizations" ||
+        value === "/invite"
+    )
         return value;
     return "/account";
 }
