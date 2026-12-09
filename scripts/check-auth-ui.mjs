@@ -87,6 +87,7 @@ try {
     for (const route of [
         "/admin",
         "/admin/organizations",
+        "/admin/organizations/00000000-0000-0000-0000-000000000001",
         "/account/organizations/00000000-0000-0000-0000-000000000001",
     ]) {
         const protectedPage = await fetch(origin + route, {
@@ -116,6 +117,14 @@ try {
         }
     }
     console.log("PASS staff and business pages redirect anonymous visitors");
+    const anonymousMutation = await fetch(origin + "/api/admin/organizations", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: "{}",
+    });
+    assert.equal(anonymousMutation.status, 401);
+    assert.equal(anonymousMutation.headers.get("cache-control"), "no-store");
+    console.log("PASS organization mutations reject anonymous callers");
 
     response = await fetch(origin + "/api/auth/session");
     assert.equal(response.headers.get("cache-control"), "no-store");
@@ -157,7 +166,10 @@ try {
 
     response = await fetch(origin + "/signed-out");
     assert.equal(response.status, 200);
-    assert.ok((await response.text()).includes("You’re signed out"));
+    assert.match(
+        (await response.text()).replace(/<[^>]*>/g, ""),
+        /You[’']re signed out/,
+    );
     console.log("PASS signed-out page renders");
 } finally {
     if (!exited) child.kill();

@@ -2369,3 +2369,48 @@ body,
 .sign-in-aviate-line {
     font-family: "Times New Roman", Times, serif;
 }
+
+.organization-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 16px;
+    margin-top: 20px;
+}
+.organization-form label {
+    display: grid;
+    gap: 8px;
+    font-size: 14px;
+    flex: 1 1 190px;
+}
+.organization-form input,
+.organization-form select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+}
+.organization-form > p {
+    flex-basis: 100%;
+    margin: 0;
+}
+.organization-role {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.organization-role .organization-form {
+    margin: 8px 0;
+}
+.workspace-content > .account-card {
+    margin-bottom: 24px;
+}
+.organization-form button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}

@@ -52,6 +52,10 @@ A protected staff overview and paginated read-only organization directory now en
 
 Required password plus Microsoft Authenticator-compatible TOTP is configured for all local Aviate Supply users, including staff. The branded enrollment and OTP forms retain native Keycloak logic. Existing sessions were revoked when applying the policy. See [mfa.md](mfa.md) for local setup, verification and supervised recovery. This advances the MFA portion of ID-09; invitations, audited staff lifecycle operations, recovery acceptance and production deployment remain open.
 
+## Organization management checkpoint
+
+Platform administrators can now create organizations with an initial administrator, assign or remove existing-user business roles, and inspect recent audit history. Mutation permissions, issuer boundaries, transaction rollback, request replay and last-active-administrator protection are enforced on the server. See [organization-management.md](organization-management.md). This advances ADM-05, ADM-11, ORG-02 and ID-08; invitations, delegated management, purchasing policies and full acceptance remain open.
+
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
 ### Aviate customer and staff identity

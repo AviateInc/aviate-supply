@@ -46,6 +46,8 @@ let child;
 let closed;
 let adminToken;
 let fixtureId;
+const fixtureOrganizationId = randomUUID();
+let fixtureOrganizationCreated = false;
 let fixtureOtpSecret;
 let lastOtpStep = -1;
 function fixtureCode(time = Date.now()) {
@@ -520,6 +522,122 @@ try {
     console.log(
         "PASS Keycloak support role opens staff workspace and database-backed organization directory",
     );
+    const organizationInput = {
+        action: "create",
+        organizationId: fixtureOrganizationId,
+        name: "Integration check " + fixtureTag,
+        kind: "customer",
+        email: username + "@example.invalid",
+    };
+    async function organizationRequest(input, requestOrigin = origin.origin) {
+        return browser(
+            new URL("/api/admin/organizations", origin),
+            appCookies,
+            {
+                method: "POST",
+                headers: {
+                    origin: requestOrigin,
+                    "content-type": "application/json",
+                },
+                body: JSON.stringify(input),
+            },
+        );
+    }
+    assert.equal(
+        (await organizationRequest(organizationInput)).status,
+        403,
+        "Support cannot change organization accounts",
+    );
+    const platformRole = await admin(
+        "/clients/" + client.id + "/roles/platform-admin",
+    );
+    assert.equal(platformRole.status, 200);
+    assert.equal(
+        (
+            await admin(
+                "/users/" + fixtureId + "/role-mappings/clients/" + client.id,
+                {
+                    method: "POST",
+                    body: JSON.stringify([await platformRole.json()]),
+                },
+            )
+        ).status,
+        204,
+    );
+    assert.equal(
+        (await admin("/users/" + fixtureId + "/logout", { method: "POST" }))
+            .status,
+        204,
+    );
+    providerCookies.clear();
+    await signIn();
+    assert.equal(
+        (
+            await organizationRequest(
+                organizationInput,
+                "https://unapproved.invalid",
+            )
+        ).status,
+        403,
+    );
+    const createdOrganization = await organizationRequest(organizationInput);
+    assert.equal(
+        createdOrganization.status,
+        200,
+        "Platform admin can create organization",
+    );
+    fixtureOrganizationCreated = true;
+    assert.equal(
+        (await organizationRequest(organizationInput)).status,
+        200,
+        "Retry must not create a duplicate",
+    );
+    const membership = {
+        organizationId: fixtureOrganizationId,
+        email: username + "@example.invalid",
+        role: "buyer",
+    };
+    assert.equal(
+        (await organizationRequest({ ...membership, action: "grant" })).status,
+        200,
+    );
+    assert.equal(
+        (
+            await organizationRequest({
+                ...membership,
+                action: "revoke",
+                role: "organization-admin",
+            })
+        ).status,
+        409,
+        "Last administrator must remain",
+    );
+    assert.equal(
+        (await organizationRequest({ ...membership, action: "revoke" })).status,
+        200,
+    );
+    const managed = await browser(
+        new URL("/admin/organizations/" + fixtureOrganizationId, origin),
+        appCookies,
+    );
+    assert.equal(managed.status, 200);
+    assert.ok((await managed.text()).includes("Recent changes"));
+    const personal = await browser(
+        new URL("/account/organizations/" + fixtureOrganizationId, origin),
+        appCookies,
+    );
+    assert.equal(personal.status, 200);
+    assert.ok(
+        (await personal.text()).includes("Integration check " + fixtureTag),
+    );
+    const audits = await pool.query(
+        "SELECT action FROM organization_audit_events WHERE organization_id=$1",
+        [fixtureOrganizationId],
+    );
+    assert.equal(audits.rowCount, 3);
+    console.log(
+        "PASS MFA-authenticated platform admin can create organizations and manage audited roles; support, foreign origins and last-admin removal are blocked",
+    );
     const end = await browser(new URL("/api/auth/logout", origin), appCookies, {
         method: "POST",
         headers: { origin: origin.origin },
@@ -557,6 +675,28 @@ try {
                     method: "DELETE",
                 });
                 assert.equal(removed.status, 204);
+                if (fixtureOrganizationCreated) {
+                    const owned = await pool.query(
+                        "SELECT name FROM organizations WHERE id=$1",
+                        [fixtureOrganizationId],
+                    );
+                    assert.equal(
+                        owned.rows[0]?.name,
+                        "Integration check " + fixtureTag,
+                        "Clean up only this run's organization",
+                    );
+                    await pool.query(
+                        "DELETE FROM organization_audit_events WHERE organization_id=$1",
+                        [fixtureOrganizationId],
+                    );
+                    await pool.query(
+                        "DELETE FROM organization_memberships WHERE organization_id=$1",
+                        [fixtureOrganizationId],
+                    );
+                    await pool.query("DELETE FROM organizations WHERE id=$1", [
+                        fixtureOrganizationId,
+                    ]);
+                }
                 await pool.query(
                     "DELETE FROM organization_memberships WHERE user_id IN (SELECT id FROM app_users WHERE issuer=$1 AND subject=$2)",
                     [issuer.href.replace(/\/$/, ""), fixtureId],

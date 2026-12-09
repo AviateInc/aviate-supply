@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import OrganizationForm from "./organization-form";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/session";
@@ -9,7 +11,9 @@ import AccountFrame from "../../account-frame";
 export const metadata = { title: "Organizations | Aviate Supply" };
 export const dynamic = "force-dynamic";
 
-export default async function Organizations({ searchParams }: {
+export default async function Organizations({
+    searchParams,
+}: {
     searchParams: Promise<{ page?: string }>;
 }) {
     const session = await currentAccount();
@@ -30,7 +34,10 @@ export default async function Organizations({ searchParams }: {
     }
 
     const params = await searchParams;
-    const result = await organizationDirectory(session, Number(params.page || 1));
+    const result = await organizationDirectory(
+        session,
+        Number(params.page || 1),
+    );
 
     return (
         <WorkspaceFrame session={session}>
@@ -42,10 +49,20 @@ export default async function Organizations({ searchParams }: {
                 </p>
             </section>
 
-            { result.organizations.length ? (
+            {can(session, "organizations:manage") && (
+                <section className="account-card">
+                    <h2>Create an organization</h2>
+                    <p>
+                        The initial administrator must have signed in to Aviate
+                        Supply at least once.
+                    </p>
+                    <OrganizationForm requestId={randomUUID()} />
+                </section>
+            )}
+            {result.organizations.length ? (
                 <div className="workspace-table">
                     <table>
-                        <caption>Organizations ? page { result.page }</caption>
+                        <caption>Organizations - page {result.page}</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Organization</th>
@@ -54,13 +71,31 @@ export default async function Organizations({ searchParams }: {
                             </tr>
                         </thead>
                         <tbody>
-                            { result.organizations.map((org) => (
-                                <tr key={ org.id }>
-                                    <th scope="row">{ org.name }</th>
+                            {result.organizations.map((org) => (
+                                <tr key={org.id}>
+                                    <th scope="row">
+                                        {can(
+                                            session,
+                                            "organizations:manage",
+                                        ) ? (
+                                            <Link
+                                                href={
+                                                    "/admin/organizations/" +
+                                                    org.id
+                                                }
+                                            >
+                                                {org.name}
+                                            </Link>
+                                        ) : (
+                                            org.name
+                                        )}{" "}
+                                    </th>
                                     <td>
-                                        { org.kind === "buyer" ? "Procurement buyer" : "Customer" }
+                                        {org.kind === "buyer"
+                                            ? "Procurement buyer"
+                                            : "Customer"}
                                     </td>
-                                    <td>{ org.members }</td>
+                                    <td>{org.members}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -69,7 +104,9 @@ export default async function Organizations({ searchParams }: {
             ) : (
                 <section className="account-card">
                     <h2>
-                        { result.page === 1 ? "No organizations yet" : "No organizations on this page" }
+                        {result.page === 1
+                            ? "No organizations yet"
+                            : "No organizations on this page"}
                     </h2>
                     <p>
                         Business accounts will appear here after they have been
@@ -79,14 +116,20 @@ export default async function Organizations({ searchParams }: {
             )}
 
             <nav className="account-actions" aria-label="Organization pages">
-                { result.page > 1 && (
-                    <Link className="button navy" href={"/admin/organizations?page=" + (result.page - 1)}>
+                {result.page > 1 && (
+                    <Link
+                        className="button navy"
+                        href={"/admin/organizations?page=" + (result.page - 1)}
+                    >
                         Previous
                     </Link>
                 )}
 
-                { result.hasNext && (
-                    <Link className="button navy" href={"/admin/organizations?page=" + (result.page + 1)}>
+                {result.hasNext && (
+                    <Link
+                        className="button navy"
+                        href={"/admin/organizations?page=" + (result.page + 1)}
+                    >
                         Next
                     </Link>
                 )}

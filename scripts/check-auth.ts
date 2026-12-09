@@ -75,7 +75,7 @@ async function main() {
         });
         try {
             const result = await pool.query(
-                "SELECT to_regclass('app_users') AS users,to_regclass('organization_memberships') AS memberships,to_regclass('auth_sessions') AS sessions,to_regclass('auth_logout_events') AS logout_events",
+                "SELECT to_regclass('app_users') AS users,to_regclass('organization_memberships') AS memberships,to_regclass('auth_sessions') AS sessions,to_regclass('auth_logout_events') AS logout_events,to_regclass('organization_audit_events') AS organization_audit",
             );
             if (Object.values(result.rows[0]).some((value) => !value))
                 throw new Error("Migrations missing");

@@ -4,7 +4,9 @@ import AccountFrame from "../account-frame";
 
 export const metadata = { title: "Signed out | Aviate Supply" };
 
-export default async function SignedOut({ searchParams }: {
+export default async function SignedOut({
+    searchParams,
+}: {
     searchParams: Promise<{ provider?: string }>;
 }) {
     const { provider } = await searchParams;
