@@ -81,3 +81,7 @@ npm run check
 The development server accepts `localhost` and explicitly permits `127.0.0.1` for Next.js client resources. Without the latter, Next.js can serve the page while rejecting JavaScript with HTTP 403, leaving controls such as the theme switch inactive. Restart the dev server after changing this configuration and reload the page.
 
 With `npm run dev` already running, use `npm run test:dev-origin` to check both hosts with browser-style Origin and Referer headers. Set `DEV_PORT` when using a port other than 3000. This network check is separate from `npm run check` because it requires a running development server.
+
+## Keycloak account access
+
+The application now includes Keycloak OIDC sign-in, an account profile, encrypted server-side sessions and a branded navy/gold login theme. See [Keycloak setup and verification](docs/keycloak.md) for the optional identity Compose stack, local configuration and remaining production requirements. Authentication stays disabled until configured; no Grainger API credentials are provisioned by this feature.

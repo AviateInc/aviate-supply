@@ -19,7 +19,9 @@ const configSchema = z.array(
 );
 
 export function buyers() {
-    return configSchema.parse(JSON.parse(process.env.PUNCHOUT_BUYERS_JSON || "[]"));
+    return configSchema.parse(
+        JSON.parse(process.env.PUNCHOUT_BUYERS_JSON || "[]"),
+    );
 }
 
 export function sandboxEnabled() {
@@ -30,13 +32,17 @@ export function sandboxEnabled() {
     );
 }
 
-export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+export const hashToken = (token: string) =>
+    createHash("sha256").update(token).digest("hex");
 
 export async function punchoutSession() {
     if (!sandboxEnabled()) return null;
     const token = (await cookies()).get("aviate-punchout")?.value;
 
     if (!token) return null;
-    const result = await db().query("SELECT * FROM punchout_sessions WHERE token_hash=$1 AND launched_at IS NOT NULL AND expires_at>now() AND returned_at IS NULL", [hashToken(token)]);
+    const result = await db().query(
+        "SELECT * FROM punchout_sessions WHERE token_hash=$1 AND launched_at IS NOT NULL AND expires_at>now() AND returned_at IS NULL",
+        [hashToken(token)],
+    );
     return result.rows[0] || null;
 }

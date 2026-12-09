@@ -28,10 +28,14 @@ import { categories, money, type Product } from "@/lib/products";
 import ProductArt from "./product-art";
 import ThemeToggle from "./theme-toggle";
 import SupplierBrand from "./supplier-brand";
+import AccountLink from "./account-link";
 
 type CartLine = { id: string; quantity: number };
 
-export default function Storefront({ products, mode }: {
+export default function Storefront({
+    products,
+    mode,
+}: {
     products: Product[];
     mode: "demo" | "live";
 }) {
@@ -51,7 +55,9 @@ export default function Storefront({ products, mode }: {
     const [punchout, setPunchout] = useState<{ buyer: string } | null>(null);
     const drawer = useRef<HTMLDialogElement>(null);
     const detail = useRef<HTMLDialogElement>(null);
-    const [cartStorageKey, setCartStorageKey] = useState("aviate-supply-cart-v1");
+    const [cartStorageKey, setCartStorageKey] = useState(
+        "aviate-supply-cart-v1",
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -75,11 +81,25 @@ export default function Storefront({ products, mode }: {
 
                 try {
                     const saved = JSON.parse(localStorage.getItem(key) || "[]");
-                    if (Array.isArray(saved)) setCart(saved.filter((l) => products.some((p) => p.id === l.id) && Number.isInteger(l.quantity) && l.quantity > 0 && l.quantity <= 999).slice(0, 100));
+                    if (Array.isArray(saved))
+                        setCart(
+                            saved
+                                .filter(
+                                    (l) =>
+                                        products.some((p) => p.id === l.id) &&
+                                        Number.isInteger(l.quantity) &&
+                                        l.quantity > 0 &&
+                                        l.quantity <= 999,
+                                )
+                                .slice(0, 100),
+                        );
                 } catch {}
                 setReady(true);
             } catch {
-                if (!cancelled) setError("Unable to verify the shopping session. Refresh before checking out.");
+                if (!cancelled)
+                    setError(
+                        "Unable to verify the shopping session. Refresh before checking out.",
+                    );
             }
         }
 
@@ -105,19 +125,54 @@ export default function Storefront({ products, mode }: {
         else detail.current?.close();
     }, [selected]);
 
-    const visible = products.filter((p) => (category === "All essentials" || p.category === category) && (supplier === "All suppliers" || p.supplier === supplier) && `${p.name} ${p.sku} ${p.category} ${p.supplier}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => sort === "low" ? a.price - b.price : sort === "high" ? b.price - a.price : sort === "name" ? a.name.localeCompare(b.name) : 0);
+    const visible = products
+        .filter(
+            (p) =>
+                (category === "All essentials" || p.category === category) &&
+                (supplier === "All suppliers" || p.supplier === supplier) &&
+                `${p.name} ${p.sku} ${p.category} ${p.supplier}`
+                    .toLowerCase()
+                    .includes(query.toLowerCase()),
+        )
+        .sort((a, b) =>
+            sort === "low"
+                ? a.price - b.price
+                : sort === "high"
+                  ? b.price - a.price
+                  : sort === "name"
+                    ? a.name.localeCompare(b.name)
+                    : 0,
+        );
     const count = cart.reduce((s, l) => s + l.quantity, 0);
-    const subtotal = cart.reduce((s, l) => s + Math.round((products.find((p) => p.id === l.id)?.price || 0) * 100) * l.quantity, 0);
+    const subtotal = cart.reduce(
+        (s, l) =>
+            s +
+            Math.round(
+                (products.find((p) => p.id === l.id)?.price || 0) * 100,
+            ) *
+                l.quantity,
+        0,
+    );
 
     function add(id: string) {
         setResult("");
         setError("");
-        setCart((c) => c.some((l) => l.id === id) ? c.map((l) => l.id === id ? { ...l, quantity: Math.min(999, l.quantity + 1) } : l) : [...c, { id, quantity: 1 }]);
+        setCart((c) =>
+            c.some((l) => l.id === id)
+                ? c.map((l) =>
+                      l.id === id
+                          ? { ...l, quantity: Math.min(999, l.quantity + 1) }
+                          : l,
+                  )
+                : [...c, { id, quantity: 1 }],
+        );
     }
 
     function browse(next = "All essentials") {
         setCategory(next);
-        document.getElementById("catalog") ?.scrollIntoView({ behavior: "smooth" });
+        document
+            .getElementById("catalog")
+            ?.scrollIntoView({ behavior: "smooth" });
         setMenu(false);
     }
 
@@ -126,7 +181,9 @@ export default function Storefront({ products, mode }: {
         setError("");
 
         try {
-            const response = await fetch(punchout ? "/api/punchout/return" : "/api/checkout", {
+            const response = await fetch(
+                punchout ? "/api/punchout/return" : "/api/checkout",
+                {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ items: cart }),
@@ -135,7 +192,8 @@ export default function Storefront({ products, mode }: {
 
             const data = await response.json();
 
-            if (!response.ok) throw new Error(data.error || "Unable to continue");
+            if (!response.ok)
+                throw new Error(data.error || "Unable to continue");
             if (punchout) {
                 const form = document.createElement("form");
                 form.method = "POST";
@@ -148,7 +206,9 @@ export default function Storefront({ products, mode }: {
                 document.body.appendChild(form);
                 form.submit();
             } else {
-                setResult(`Demo checkout complete · ${data.reference}. ${money(data.subtotalCents)} in sample items. No payment was taken and no supplier order was placed.`);
+                setResult(
+                    `Demo checkout complete · ${data.reference}. ${money(data.subtotalCents)} in sample items. No payment was taken and no supplier order was placed.`,
+                );
                 setCart([]);
                 setCheckout(false);
             }
@@ -220,6 +280,7 @@ export default function Storefront({ products, mode }: {
                         <b>{count}</b>
                     </button>
 
+                    <AccountLink />
                     <ThemeToggle />
 
                     <button
@@ -230,7 +291,6 @@ export default function Storefront({ products, mode }: {
                     >
                         <Menu />
                     </button>
-
                 </div>
 
                 <nav
@@ -337,7 +397,10 @@ export default function Storefront({ products, mode }: {
                     </div>
                 </section>
 
-                <section className="benefits wrap" aria-label="Shopping benefits">
+                <section
+                    className="benefits wrap"
+                    aria-label="Shopping benefits"
+                >
                     <div>
                         <Package />
 
@@ -394,7 +457,15 @@ export default function Storefront({ products, mode }: {
                             const Icon = categoryIcons[i];
 
                             return (
-                                <button key={c} onClick={() => browse(c)} className={ category === c ? "category-card active" : "category-card" }>
+                                <button
+                                    key={c}
+                                    onClick={() => browse(c)}
+                                    className={
+                                        category === c
+                                            ? "category-card active"
+                                            : "category-card"
+                                    }
+                                >
                                     <span className={`category-icon cat-${i}`}>
                                         <Icon size={29} strokeWidth={1.4} />
                                     </span>
@@ -430,25 +501,55 @@ export default function Storefront({ products, mode }: {
                         </div>
 
                         <span className="demo-tag">
-                            { mode === "demo" ? "Sample catalog · illustrative prices" : "Public catalog" }
+                            {mode === "demo"
+                                ? "Sample catalog · illustrative prices"
+                                : "Public catalog"}
                         </span>
                     </div>
 
                     <div className="catalog-toolbar">
                         <div className="filter-tabs">
-                            <button className={ category === "All essentials" ? "selected" : "" } onClick={() => setCategory("All essentials")}>
+                            <button
+                                className={
+                                    category === "All essentials"
+                                        ? "selected"
+                                        : ""
+                                }
+                                onClick={() => setCategory("All essentials")}
+                            >
                                 All essentials
                             </button>
 
-                            <button className={ category === "Safety & PPE" ? "selected" : "" } onClick={() => setCategory("Safety & PPE")}>
+                            <button
+                                className={
+                                    category === "Safety & PPE"
+                                        ? "selected"
+                                        : ""
+                                }
+                                onClick={() => setCategory("Safety & PPE")}
+                            >
                                 Safety
                             </button>
 
-                            <button className={ category === "Office supplies" ? "selected" : "" } onClick={() => setCategory("Office supplies")}>
+                            <button
+                                className={
+                                    category === "Office supplies"
+                                        ? "selected"
+                                        : ""
+                                }
+                                onClick={() => setCategory("Office supplies")}
+                            >
                                 Office
                             </button>
 
-                            <button className={ category === "Tools & equipment" ? "selected" : "" } onClick={() => setCategory("Tools & equipment")}>
+                            <button
+                                className={
+                                    category === "Tools & equipment"
+                                        ? "selected"
+                                        : ""
+                                }
+                                onClick={() => setCategory("Tools & equipment")}
+                            >
                                 Tools
                             </button>
                         </div>
@@ -456,52 +557,96 @@ export default function Storefront({ products, mode }: {
                         <div className="selects">
                             <details
                                 className="supplier-filter"
-                                onKeyDown={ (event) => {
+                                onKeyDown={(event) => {
                                     if (event.key === "Escape") {
                                         event.currentTarget.open = false;
-                                        event.currentTarget.querySelector("summary")?.focus();
+                                        event.currentTarget
+                                            .querySelector("summary")
+                                            ?.focus();
                                     }
                                 }}
-                                onBlur={ (event) => {
-                                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                                onBlur={(event) => {
+                                    if (
+                                        !event.currentTarget.contains(
+                                            event.relatedTarget,
+                                        )
+                                    ) {
                                         event.currentTarget.open = false;
                                     }
                                 }}
                             >
-                                <summary aria-label={ `Filter by supplier: ${ supplier }` }>
+                                <summary
+                                    aria-label={`Filter by supplier: ${supplier}`}
+                                >
                                     <SlidersHorizontal size={15} />
-                                    { supplier === "All suppliers" ? ( "All suppliers" ) : ( <SupplierBrand name={supplier} /> )}
+                                    {supplier === "All suppliers" ? (
+                                        "All suppliers"
+                                    ) : (
+                                        <SupplierBrand name={supplier} />
+                                    )}
                                     <ChevronDown size={14} />
                                 </summary>
 
-                                <div className="supplier-options" role="group" aria-label="Filter by supplier">
-                                    {[ "All suppliers", "Grainger", "Staples" ].map((name) => (
+                                <div
+                                    className="supplier-options"
+                                    role="group"
+                                    aria-label="Filter by supplier"
+                                >
+                                    {[
+                                        "All suppliers",
+                                        "Grainger",
+                                        "Staples",
+                                    ].map((name) => (
                                         <button
                                             key={name}
                                             type="button"
                                             aria-pressed={supplier === name}
-                                            onClick={ (event) => {
+                                            onClick={(event) => {
                                                 setSupplier(name);
-                                                const disclosure = event.currentTarget.closest( "details" );
+                                                const disclosure =
+                                                    event.currentTarget.closest(
+                                                        "details",
+                                                    );
 
                                                 if (disclosure) {
                                                     disclosure.open = false;
-                                                    disclosure.querySelector( "summary" ) ?.focus();
+                                                    disclosure
+                                                        .querySelector(
+                                                            "summary",
+                                                        )
+                                                        ?.focus();
                                                 }
                                             }}
                                         >
-                                            { name === "All suppliers" ? ( name ) : ( <SupplierBrand name={name} /> ) }
-                                            { supplier === name && ( <Check size={14} aria-hidden="true" /> ) }
+                                            {name === "All suppliers" ? (
+                                                name
+                                            ) : (
+                                                <SupplierBrand name={name} />
+                                            )}
+                                            {supplier === name && (
+                                                <Check
+                                                    size={14}
+                                                    aria-hidden="true"
+                                                />
+                                            )}
                                         </button>
                                     ))}
                                 </div>
                             </details>
 
                             <label>
-                                <select aria-label="Sort products" value={ sort } onChange={ (e) => setSort(e.target.value) }>
+                                <select
+                                    aria-label="Sort products"
+                                    value={sort}
+                                    onChange={(e) => setSort(e.target.value)}
+                                >
                                     <option value="featured">Featured</option>
-                                    <option value="low">Price: low to high</option>
-                                    <option value="high">Price: high to low</option>
+                                    <option value="low">
+                                        Price: low to high
+                                    </option>
+                                    <option value="high">
+                                        Price: high to low
+                                    </option>
                                     <option value="name">Name: A–Z</option>
                                 </select>
 
@@ -511,17 +656,17 @@ export default function Storefront({ products, mode }: {
                     </div>
 
                     <p className="results-count" aria-live="polite">
-                        { visible.length } products
-                        { query && ` matching “${ query }”` }
+                        {visible.length} products
+                        {query && ` matching “${query}”`}
                     </p>
 
                     <div className="product-grid">
                         {visible.map((p) => (
-                            <article className="product-card" key={ p.id }>
+                            <article className="product-card" key={p.id}>
                                 <button
                                     className="product-image"
                                     onClick={() => setSelected(p)}
-                                    aria-label={ `View ${ p.name }` }
+                                    aria-label={`View ${p.name}`}
                                 >
                                     <span className="supplier-badge">
                                         <SupplierBrand name={p.supplier} />
@@ -536,22 +681,33 @@ export default function Storefront({ products, mode }: {
 
                                 <div className="product-info">
                                     <span className="product-brand">
-                                        { p.brand }
+                                        {p.brand}
                                     </span>
 
-                                    <button className="product-title" onClick={() => setSelected(p)}>
-                                        { p.name }
+                                    <button
+                                        className="product-title"
+                                        onClick={() => setSelected(p)}
+                                    >
+                                        {p.name}
                                     </button>
 
                                     <span className="product-sku">{p.sku}</span>
                                     <div className="product-bottom">
                                         <span className="price">
-                                            { money(Math.round(p.price * 100)) }
+                                            {money(Math.round(p.price * 100))}
                                             <small>/ {p.unit}</small>
                                         </span>
 
-                                        <button className="add-button" onClick={() => add(p.id)} aria-label={`Add ${p.name} to cart`}>
-                                            { cart.some((l) => l.id === p.id) ? ( <Check size={18} /> ) : ( <Plus size={20} /> ) }
+                                        <button
+                                            className="add-button"
+                                            onClick={() => add(p.id)}
+                                            aria-label={`Add ${p.name} to cart`}
+                                        >
+                                            {cart.some((l) => l.id === p.id) ? (
+                                                <Check size={18} />
+                                            ) : (
+                                                <Plus size={20} />
+                                            )}
                                         </button>
                                     </div>
                                 </div>
@@ -606,13 +762,21 @@ export default function Storefront({ products, mode }: {
                     <span>BUILDING YOUR SUPPLY NETWORK</span>
                     <div>
                         <strong>
-                            <SupplierBrand name="Grainger" prominent showName={false} />
+                            <SupplierBrand
+                                name="Grainger"
+                                prominent
+                                showName={false}
+                            />
                             <small>API catalog integration planned</small>
                         </strong>
 
                         <span className="strip-divider" />
                         <strong className="staples-word">
-                            <SupplierBrand name="Staples" prominent showName={false} />
+                            <SupplierBrand
+                                name="Staples"
+                                prominent
+                                showName={false}
+                            />
                             <small>cXML file integration planned</small>
                         </strong>
                     </div>
@@ -634,13 +798,17 @@ export default function Storefront({ products, mode }: {
                     <div>
                         <span>SHOP</span>
                         <button onClick={() => browse()}>All essentials</button>
-                        <button onClick={() => browse("Office supplies")}>Office supplies</button>
+                        <button onClick={() => browse("Office supplies")}>
+                            Office supplies
+                        </button>
                     </div>
 
                     <div>
                         <span>FOR BUSINESS</span>
                         <Link href="/procurement">Procurement & punchout</Link>
-                        <Link href="/procurement#integrations">Supplier integrations</Link>
+                        <Link href="/procurement#integrations">
+                            Supplier integrations
+                        </Link>
                     </div>
 
                     <div className="footer-note">
@@ -654,12 +822,14 @@ export default function Storefront({ products, mode }: {
                 </div>
 
                 <div className="wrap footer-bottom">
-                    <span>© { new Date().getFullYear() } Aviate Supply</span>
+                    <span>© {new Date().getFullYear()} Aviate Supply</span>
                     <span>Part of the Aviate family</span>
                 </div>
             </footer>
 
-            <div className="sr-only" aria-live="polite">{ count } items in your cart</div>
+            <div className="sr-only" aria-live="polite">
+                {count} items in your cart
+            </div>
 
             <dialog
                 ref={drawer}
@@ -687,29 +857,31 @@ export default function Storefront({ products, mode }: {
                     </button>
                 </div>
 
-                { punchout && (
+                {punchout && (
                     <p className="notice">
-                        Shopping for { punchout.buyer }. Your cart will return for
+                        Shopping for {punchout.buyer}. Your cart will return for
                         approval.
                     </p>
                 )}
 
-                { result && (
+                {result && (
                     <p className="success" role="status">
-                        { result }
+                        {result}
                     </p>
                 )}
 
                 <div className="cart-content">
-                    { cart.length === 0 ? (
+                    {cart.length === 0 ? (
                         <div className="empty-state">
-
                             <ShoppingBag size={37} />
 
                             <h3>Your next essentials start here.</h3>
                             <p>Add a few things to get your workday ready.</p>
 
-                            <button className="button navy" onClick={ () => setCartOpen(false) }>
+                            <button
+                                className="button navy"
+                                onClick={() => setCartOpen(false)}
+                            >
                                 Keep exploring
                             </button>
                         </div>
@@ -718,33 +890,76 @@ export default function Storefront({ products, mode }: {
                             const p = products.find((p) => p.id === line.id)!;
 
                             return (
-                                <div className="cart-line" key={ p.id }>
+                                <div className="cart-line" key={p.id}>
                                     <div className="cart-art">
-                                        <ProductArt kind={ p.art } color={ p.color } />
+                                        <ProductArt
+                                            kind={p.art}
+                                            color={p.color}
+                                        />
                                     </div>
 
                                     <div className="cart-item-info">
-                                        <strong>{ p.name }</strong>
-                                        <small><SupplierBrand name={ p.supplier } />{" "} · { p.sku }</small>
+                                        <strong>{p.name}</strong>
+                                        <small>
+                                            <SupplierBrand name={p.supplier} />{" "}
+                                            · {p.sku}
+                                        </small>
 
                                         <div className="quantity">
                                             <button
                                                 aria-label={`Decrease ${p.name} quantity`}
-                                                onClick={() => setCart((c) => c.map((l) => l.id === p.id ? { ...l, quantity: l.quantity - 1 } : l).filter((l) => l.quantity > 0)) }
+                                                onClick={() =>
+                                                    setCart((c) =>
+                                                        c
+                                                            .map((l) =>
+                                                                l.id === p.id
+                                                                    ? {
+                                                                          ...l,
+                                                                          quantity:
+                                                                              l.quantity -
+                                                                              1,
+                                                                      }
+                                                                    : l,
+                                                            )
+                                                            .filter(
+                                                                (l) =>
+                                                                    l.quantity >
+                                                                    0,
+                                                            ),
+                                                    )
+                                                }
                                             >
                                                 <Minus size={13} />
                                             </button>
 
                                             <span>{line.quantity}</span>
-                                            <button aria-label={`Increase ${p.name} quantity`} onClick={ () => add(p.id) }>
+                                            <button
+                                                aria-label={`Increase ${p.name} quantity`}
+                                                onClick={() => add(p.id)}
+                                            >
                                                 <Plus size={13} />
                                             </button>
                                         </div>
                                     </div>
 
                                     <div className="cart-line-end">
-                                        <strong>{ money(Math.round(p.price * 100) * line.quantity) }</strong>
-                                        <button className="icon-button" aria-label={ `Remove ${ p.name }` } onClick={() => setCart((c) => c.filter((l) => l.id !== p.id)) }>
+                                        <strong>
+                                            {money(
+                                                Math.round(p.price * 100) *
+                                                    line.quantity,
+                                            )}
+                                        </strong>
+                                        <button
+                                            className="icon-button"
+                                            aria-label={`Remove ${p.name}`}
+                                            onClick={() =>
+                                                setCart((c) =>
+                                                    c.filter(
+                                                        (l) => l.id !== p.id,
+                                                    ),
+                                                )
+                                            }
+                                        >
                                             <Trash2 size={16} />
                                         </button>
                                     </div>
@@ -758,7 +973,7 @@ export default function Storefront({ products, mode }: {
                     <div className="drawer-bottom">
                         <div className="subtotal">
                             <span>Subtotal</span>
-                            <strong>{ money(subtotal) }</strong>
+                            <strong>{money(subtotal)}</strong>
                         </div>
 
                         <p>
@@ -766,13 +981,13 @@ export default function Storefront({ products, mode }: {
                             preview.
                         </p>
 
-                        { error && (
+                        {error && (
                             <p className="error" role="alert">
                                 {error}
                             </p>
                         )}
 
-                        { checkout && (
+                        {checkout && (
                             <div className="notice">
                                 <strong>Try the checkout flow</strong>
                                 <p>
@@ -784,12 +999,31 @@ export default function Storefront({ products, mode }: {
                             </div>
                         )}
 
-                        <button className="button gold full" disabled={ busy || !ready } onClick={ () => punchout || checkout ? submit() : setCheckout(true) }>
-                            { busy ? "Processing…" : punchout ? "Return cart for approval" : checkout ? "Complete demo checkout" : mode === "demo" ? "Continue to demo checkout" : "Continue to checkout"}
+                        <button
+                            className="button gold full"
+                            disabled={busy || !ready}
+                            onClick={() =>
+                                punchout || checkout
+                                    ? submit()
+                                    : setCheckout(true)
+                            }
+                        >
+                            {busy
+                                ? "Processing…"
+                                : punchout
+                                  ? "Return cart for approval"
+                                  : checkout
+                                    ? "Complete demo checkout"
+                                    : mode === "demo"
+                                      ? "Continue to demo checkout"
+                                      : "Continue to checkout"}
                         </button>
 
-                        { checkout && (
-                            <button className="text-button full" onClick={() => setCheckout(false)}>
+                        {checkout && (
+                            <button
+                                className="text-button full"
+                                onClick={() => setCheckout(false)}
+                            >
                                 Back to cart
                             </button>
                         )}
@@ -803,7 +1037,7 @@ export default function Storefront({ products, mode }: {
                 aria-labelledby="product-title"
                 onCancel={() => setSelected(null)}
             >
-                { selected && (
+                {selected && (
                     <>
                         <button
                             className="detail-close icon-button"
@@ -814,23 +1048,26 @@ export default function Storefront({ products, mode }: {
                         </button>
 
                         <div className="detail-art">
-                            <ProductArt kind={ selected.art } color={ selected.color } />
+                            <ProductArt
+                                kind={selected.art}
+                                color={selected.color}
+                            />
                         </div>
 
                         <div className="detail-copy">
                             <span className="eyebrow dark">
-                                <SupplierBrand name={ selected.supplier } /> /{" "}
-                                { selected.category }
+                                <SupplierBrand name={selected.supplier} /> /{" "}
+                                {selected.category}
                             </span>
 
                             <h2 id="product-title">{selected.name}</h2>
-                            <p>{ selected.description }</p>
+                            <p>{selected.description}</p>
 
-                            <small>{ selected.sku }</small>
+                            <small>{selected.sku}</small>
 
                             <p className="detail-price">
-                                { money(Math.round(selected.price * 100)) }
-                                <small> / { selected.unit }</small>
+                                {money(Math.round(selected.price * 100))}
+                                <small> / {selected.unit}</small>
                             </p>
 
                             <button

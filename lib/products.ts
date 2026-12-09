@@ -13,7 +13,8 @@ export type Product = {
 };
 
 // Illustrative merchandising fixtures. Never submit these SKUs to a supplier.
-export const demoProducts: Product[] = [{
+export const demoProducts: Product[] = [
+    {
         id: "safety-glasses",
         sku: "DEMO-GR-001",
         name: "Clear-view safety glasses",
@@ -24,8 +25,10 @@ export const demoProducts: Product[] = [{
         unit: "each",
         art: "glasses",
         color: "#d8e5dc",
-        description: "Lightweight protective eyewear for your everyday work kit. Illustrative product; specifications and certifications are not supplier verified.",
-    }, {
+        description:
+            "Lightweight protective eyewear for your everyday work kit. Illustrative product; specifications and certifications are not supplier verified.",
+    },
+    {
         id: "cordless-drill",
         sku: "DEMO-GR-002",
         name: "20V cordless drill kit",
@@ -36,8 +39,10 @@ export const demoProducts: Product[] = [{
         unit: "kit",
         art: "drill",
         color: "#f2d983",
-        description: "A versatile drill, battery and charger kit for maintenance tasks. Demonstration item with illustrative pricing.",
-    }, {
+        description:
+            "A versatile drill, battery and charger kit for maintenance tasks. Demonstration item with illustrative pricing.",
+    },
+    {
         id: "copy-paper",
         sku: "DEMO-ST-001",
         name: "Multipurpose copy paper",
@@ -48,8 +53,10 @@ export const demoProducts: Product[] = [{
         unit: "carton",
         art: "paper",
         color: "#cfdce8",
-        description:  "An everyday paper supply for a busy office. Demonstration carton; final quantities and specifications will come from the supplier feed.",
-    }, {
+        description:
+            "An everyday paper supply for a busy office. Demonstration carton; final quantities and specifications will come from the supplier feed.",
+    },
+    {
         id: "work-gloves",
         sku: "DEMO-GR-003",
         name: "General purpose work gloves",
@@ -60,8 +67,10 @@ export const demoProducts: Product[] = [{
         unit: "pair",
         art: "gloves",
         color: "#d6d1c8",
-        description: "An everyday pair for general handling tasks. Sample only; no protective rating is claimed.",
-    }, {
+        description:
+            "An everyday pair for general handling tasks. Sample only; no protective rating is claimed.",
+    },
+    {
         id: "cleaner",
         sku: "DEMO-ST-002",
         name: "All-purpose surface cleaner",
@@ -72,8 +81,10 @@ export const demoProducts: Product[] = [{
         unit: "case",
         art: "bottle",
         color: "#c8dbd1",
-        description: "Keep shared spaces ready for the day. Illustrative cleaning supply; supplier safety documentation is pending.",
-    }, {
+        description:
+            "Keep shared spaces ready for the day. Illustrative cleaning supply; supplier safety documentation is pending.",
+    },
+    {
         id: "desk-kit",
         sku: "DEMO-ST-003",
         name: "Everyday desk essentials",
@@ -84,8 +95,10 @@ export const demoProducts: Product[] = [{
         unit: "set",
         art: "desk",
         color: "#d9cfbb",
-        description: "The small essentials that keep your work moving. Illustrative stationery assortment.",
-    }, {
+        description:
+            "The small essentials that keep your work moving. Illustrative stationery assortment.",
+    },
+    {
         id: "toolbox",
         sku: "DEMO-GR-004",
         name: "Heavy-duty tool storage",
@@ -96,8 +109,10 @@ export const demoProducts: Product[] = [{
         unit: "each",
         art: "toolbox",
         color: "#c5d5df",
-        description: "A portable home for essential tools. Demonstration product; supplier details are not yet connected.",
-    }, {
+        description:
+            "A portable home for essential tools. Demonstration product; supplier details are not yet connected.",
+    },
+    {
         id: "led-light",
         sku: "DEMO-GR-005",
         name: "Portable LED work light",
@@ -108,7 +123,8 @@ export const demoProducts: Product[] = [{
         unit: "each",
         art: "light",
         color: "#eddb9e",
-        description: "Task lighting for your next project. Illustrative product and price; technical specifications pending supplier data.",
+        description:
+            "Task lighting for your next project. Illustrative product and price; technical specifications pending supplier data.",
     },
 ];
 
@@ -120,4 +136,8 @@ export const categories = [
     "Electrical & lighting",
 ];
 
-export const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+export const money = (cents: number) =>
+    new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+    }).format(cents / 100);

@@ -13,5 +13,17 @@ export async function GET() {
         }
     }
 
-    return Response.json({ service: "aviate-supply", catalog: process.env.CATALOG_MODE === "live" ? "live" : "demo", database, checkout: "demo only", punchout: "sandbox only" }, { status: database === "unavailable" ? 503 : 200, headers: { "Cache-Control": "no-store" }});
+    return Response.json(
+        {
+            service: "aviate-supply",
+            catalog: process.env.CATALOG_MODE === "live" ? "live" : "demo",
+            database,
+            checkout: "demo only",
+            punchout: "sandbox only",
+        },
+        {
+            status: database === "unavailable" ? 503 : 200,
+            headers: { "Cache-Control": "no-store" },
+        },
+    );
 }

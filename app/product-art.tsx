@@ -1,4 +1,7 @@
-export default function ProductArt({ kind, color }: {
+export default function ProductArt({
+    kind,
+    color,
+}: {
     kind: string;
     color: string;
 }) {

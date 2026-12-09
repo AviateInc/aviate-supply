@@ -36,5 +36,7 @@ export interface NormalizedSupplierItem {
 
 export interface SupplierAdapter {
     readonly supplier: string;
-    sync(cursor?: string): Promise<{ items: NormalizedSupplierItem[]; nextCursor?: string }>;
+    sync(
+        cursor?: string,
+    ): Promise<{ items: NormalizedSupplierItem[]; nextCursor?: string }>;
 }

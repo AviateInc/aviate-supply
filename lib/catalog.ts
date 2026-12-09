@@ -7,12 +7,18 @@ let connecting: Promise<void> | undefined;
 
 async function cache() {
     if (!process.env.REDIS_URL) return null;
-    redis ??= createClient({ url: process.env.REDIS_URL, socket: { connectTimeout: 1000, reconnectStrategy: false }}).on("error", () => {});
+    redis ??= createClient({
+        url: process.env.REDIS_URL,
+        socket: { connectTimeout: 1000, reconnectStrategy: false },
+    }).on("error", () => {});
 
     if (!redis.isOpen) {
-        connecting ??= redis.connect().then(() => {}).finally(() => {
-            connecting = undefined;
-        });
+        connecting ??= redis
+            .connect()
+            .then(() => {})
+            .finally(() => {
+                connecting = undefined;
+            });
         await connecting;
     }
 
@@ -23,7 +29,8 @@ export async function getCatalog(): Promise<{
     products: Product[];
     mode: "demo" | "live";
 }> {
-    if (process.env.CATALOG_MODE !== "live") return { products: demoProducts, mode: "demo" };
+    if (process.env.CATALOG_MODE !== "live")
+        return { products: demoProducts, mode: "demo" };
 
     // Cache public catalog only. Customer-specific prices must never share this key.
     const key = "catalog:public:usd:v1";
@@ -36,7 +43,9 @@ export async function getCatalog(): Promise<{
         /* PostgreSQL remains authoritative. */
     }
 
-    const result = await db().query("SELECT id, sku, name, brand, supplier, category, price_cents, unit, art, color, description FROM products WHERE active = true ORDER BY name LIMIT 200");
+    const result = await db().query(
+        "SELECT id, sku, name, brand, supplier, category, price_cents, unit, art, color, description FROM products WHERE active = true ORDER BY name LIMIT 200",
+    );
 
     const products = result.rows.map((row) => ({
         id: row.id,

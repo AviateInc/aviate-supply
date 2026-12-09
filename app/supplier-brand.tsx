@@ -1,8 +1,15 @@
 import Image from "next/image";
 
-const logos: Record<string, { src: string; width: number; height: number }> = { Grainger: { src: "/suppliers/grainger.svg", width: 512, height: 122 }, Staples: { src: "/suppliers/staples.png", width: 1110, height: 235 }};
+const logos: Record<string, { src: string; width: number; height: number }> = {
+    Grainger: { src: "/suppliers/grainger.svg", width: 512, height: 122 },
+    Staples: { src: "/suppliers/staples.png", width: 1110, height: 235 },
+};
 
-export default function SupplierBrand({ name, prominent = false, showName = true }: {
+export default function SupplierBrand({
+    name,
+    prominent = false,
+    showName = true,
+}: {
     name: string;
     prominent?: boolean;
     showName?: boolean;
@@ -11,7 +18,9 @@ export default function SupplierBrand({ name, prominent = false, showName = true
     if (!logo) return <span>{name}</span>;
 
     return (
-        <span className={`supplier-brand${prominent ? " supplier-brand--prominent" : ""}`}>
+        <span
+            className={`supplier-brand${prominent ? " supplier-brand--prominent" : ""}`}
+        >
             <span className="supplier-logo" aria-hidden="true">
                 <Image
                     src={logo.src}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import ThemeToggle from "../theme-toggle";
 import SupplierBrand from "../supplier-brand";
+import AccountLink from "../account-link";
 import { Building2, Cable, FileCheck2, Package } from "lucide-react";
 import { supplierIntegrations } from "@/lib/suppliers";
 
@@ -13,13 +14,22 @@ export default function Procurement() {
             <header>
                 <div className="wrap proc-header">
                     <Link className="brand" href="/">
-                        <Image src="/Aviate_gold.png" alt="Aviate" width={185} height={122} preload />
+                        <Image
+                            src="/Aviate_gold.png"
+                            alt="Aviate"
+                            width={185}
+                            height={122}
+                            preload
+                        />
                         <span>SUPPLY</span>
                     </Link>
 
                     <div className="proc-header-actions">
+                        <AccountLink />
                         <ThemeToggle />
-                        <Link className="button navy" href="/">Back to storefront</Link>
+                        <Link className="button navy" href="/">
+                            Back to storefront
+                        </Link>
                     </div>
                 </div>
             </header>
@@ -128,15 +138,21 @@ export default function Procurement() {
 
                     <h2>Two suppliers. One catalog experience.</h2>
                     <div className="proc-grid">
-                        { supplierIntegrations.map((s) => (
-                            <article className="proc-card" key={ s.name }>
-                                <span className="proc-tag">{ s.transport }</span>
+                        {supplierIntegrations.map((s) => (
+                            <article className="proc-card" key={s.name}>
+                                <span className="proc-tag">{s.transport}</span>
 
-                                <h2><SupplierBrand name={ s.name } prominent /></h2>
-                                <p>{ s.scope }</p>
+                                <h2>
+                                    <SupplierBrand name={s.name} prominent />
+                                </h2>
+                                <p>{s.scope}</p>
 
-                                <h3>{ s.status }</h3>
-                                <ul>{s.requirements.map((r) => ( <li key={r}>{r}</li>)) }</ul>
+                                <h3>{s.status}</h3>
+                                <ul>
+                                    {s.requirements.map((r) => (
+                                        <li key={r}>{r}</li>
+                                    ))}
+                                </ul>
                             </article>
                         ))}
                     </div>
@@ -155,7 +171,9 @@ export default function Procurement() {
             </main>
 
             <footer>
-                <div className="wrap"><Link href="/">Aviate Supply · For the work ahead.</Link></div>
+                <div className="wrap">
+                    <Link href="/">Aviate Supply · For the work ahead.</Link>
+                </div>
             </footer>
         </div>
     );

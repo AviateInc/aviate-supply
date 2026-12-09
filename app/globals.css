@@ -14,6 +14,8 @@
     --navy: #142b3b;
     --deep: #101f2c;
     --gold: #d4af37;
+    --scrollbar-thumb: #d4af37;
+    --scrollbar-track: #101c24;
     --ink: #1c3443;
     --muted: #63727c;
     --line: #e1e7e9;
@@ -1990,4 +1992,302 @@ select option {
 .supplier-options > button:hover,
 .supplier-options > button[aria-pressed="true"] {
     background: var(--hover);
+}
+
+/* Match Aviate RF's viewport and nested-scroll-area styling in both themes. */
+html,
+body,
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* Fallback for browsers using WebKit scrollbar pseudo-elements. */
+::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+    background-color: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border: 3px solid var(--scrollbar-track);
+    border-radius: 9999px;
+    min-height: 40px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    border-width: 2px;
+}
+
+.account-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    white-space: nowrap;
+}
+.account-link:hover {
+    color: var(--accent-text);
+}
+.account-main {
+    min-height: calc(100vh - 230px);
+    padding-top: 60px;
+    padding-bottom: 65px;
+}
+.account-store-link {
+    font-size: 14px;
+    color: var(--muted);
+}
+.sign-in-grid {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 90px;
+    align-items: center;
+    max-width: 1100px;
+    margin: 0 auto;
+}
+.sign-in-intro h1 {
+    font-size: clamp(40px, 4.5vw, 61px);
+    margin: 25px 0;
+    line-height: 1.08;
+}
+.sign-in-intro h1 em {
+    color: var(--accent-text);
+}
+.sign-in-intro > p {
+    max-width: 400px;
+    color: var(--muted);
+    line-height: 1.85;
+    font-size: 16px;
+}
+.sign-in-benefits {
+    list-style: none;
+    padding: 0;
+    margin-top: 35px;
+    display: grid;
+    gap: 22px;
+}
+.sign-in-benefits li {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 14px;
+}
+.sign-in-benefits svg {
+    color: var(--accent-text);
+    flex-shrink: 0;
+}
+.sign-in-benefits small {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 3px;
+}
+.sign-in-card {
+    padding: 38px;
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--gold);
+    background: var(--surface);
+    border-radius: 8px;
+    box-shadow: 0 12px 35px #142b3b08;
+}
+.sign-in-card h2 {
+    font-size: 29px;
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    line-height: 1.25;
+}
+.sign-in-card > p {
+    font-size: 15px;
+    color: var(--muted);
+    line-height: 1.8;
+    margin-bottom: 28px;
+}
+.sign-in-card .button {
+    gap: 10px;
+    font-size: 14px;
+}
+.sign-in-footnote {
+    font-size: 12px;
+    text-align: center;
+    color: var(--muted);
+    margin-top: 13px;
+}
+.sign-in-security {
+    margin-top: 28px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 12px;
+    color: var(--muted);
+}
+.account-intro {
+    max-width: 850px;
+    margin-bottom: 38px;
+}
+.account-intro h1 {
+    font-size: clamp(32px, 4vw, 48px);
+    overflow-wrap: anywhere;
+}
+.account-intro > p {
+    color: var(--muted);
+    font-size: 16px;
+}
+.account-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+}
+.account-card {
+    padding: 28px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+}
+.account-card > svg {
+    color: var(--accent-text);
+}
+.account-card h2 {
+    font-size: 22px;
+    font-weight: 500;
+    margin: 20px 0;
+}
+.account-card p {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.85;
+}
+.account-card .button {
+    margin-top: 12px;
+    font-size: 13px;
+}
+.account-card dl {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.account-card dt {
+    color: var(--muted);
+    margin-top: 14px;
+}
+.account-card dd {
+    margin: 3px 0 0;
+}
+.account-verified {
+    color: var(--accent-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    margin-top: 14px;
+}
+.membership-list {
+    padding: 0;
+    list-style: none;
+}
+.membership-list li {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+}
+.membership-list strong {
+    font-size: 14px;
+}
+.membership-list span {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 5px;
+}
+.account-actions {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-top: 32px;
+}
+.account-sign-out {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+}
+.signed-out-card {
+    max-width: 650px;
+    padding: 40px 0;
+    margin: auto;
+}
+.signed-out-card > svg {
+    color: var(--accent-text);
+    margin-bottom: 24px;
+}
+.signed-out-card h1 {
+    font-size: 48px;
+}
+.signed-out-card > p {
+    color: var(--muted);
+    font-size: 16px;
+    margin-bottom: 28px;
+}
+@media (max-width: 900px) {
+    .header-main .account-link span {
+        display: none;
+    }
+    .sign-in-grid {
+        gap: 36px;
+    }
+    .account-grid {
+        grid-template-columns: 1fr;
+    }
+}
+@media (max-width: 640px) {
+    .account-main {
+        padding-top: 35px;
+        padding-bottom: 40px;
+    }
+    .sign-in-grid {
+        grid-template-columns: 1fr;
+        gap: 28px;
+    }
+    .sign-in-intro h1 {
+        font-size: 43px;
+    }
+    .sign-in-benefits {
+        display: none;
+    }
+    .sign-in-card {
+        padding: 28px 23px;
+    }
+    .account-card {
+        padding: 24px;
+    }
+    .header-main .account-link {
+        margin-left: 4px;
+        margin-right: 9px;
+    }
+    .account-store-link {
+        font-size: 12px;
+    }
+    .proc-header-actions .account-link span {
+        display: none;
+    }
+}
+@media (max-width: 380px) {
+    .header-main .brand {
+        gap: 6px;
+    }
+    .header-main .brand img {
+        width: 52px;
+    }
+    .header-main .brand > span {
+        font-size: 10px;
+        padding-left: 8px;
+    }
+    .header-main .account-link {
+        margin-right: 5px;
+    }
 }

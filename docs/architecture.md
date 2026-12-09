@@ -26,3 +26,13 @@ Amounts are calculated server-side using integer cents; client-supplied prices a
 Implement customer sign-in and role/organization authorization, protected administration, audited credential rotation, rate limits/WAF rules, hardened headers/CSP, signed or scoped integration authentication, alerting, durable job retry/dead-letter handling, backup/restore rehearsal and order reconciliation. The sandbox compares hashed secrets in constant time and stores only session-token hashes. Do not log cXML bodies, credentials, buyer cookies or launch URLs. Purge expired sessions using an operations job; one is not installed yet.
 
 No buyer identity grants an account, contract or purchasing authority by itself. Verify onboarding and PO authority independently. Browser return retry is supported until session expiry and can produce a repeated requisition in the buyer system; buyer-side deduplication/acknowledgment behavior must be agreed during certification.
+
+## Identity architecture
+
+Keycloak is the selected OAuth 2.0 / OpenID Connect identity platform. The code now includes OIDC login/callback/logout, server-side encrypted-token sessions, a protected account page, explicit role/membership helpers, an optional Keycloak/PostgreSQL Compose stack and an Aviate login theme. The real Keycloak container, theme and complete service-backed flow still need runtime acceptance. See identity checklist ID-01 through ID-17 in [project-plan.md](project-plan.md).
+
+Interactive customer/staff sign-in uses OIDC Authorization Code with PKCE and server-managed application sessions. Application roles and organization memberships must be enforced by the Next.js server and database queries. Privileged roles require MFA and audited administration. Keycloak needs its own PostgreSQL database/user, environment separation and recovery procedures; Redis remains disposable and must not become the durable identity or order store.
+
+Grainger API authorization is a separate trust boundary. The owner identifies OAuth 2.0 / Keycloak as a Grainger requirement; obtain the partner-approved issuer, grant, audience, scopes and account mapping before choosing the integration flow. Do not assume Grainger accepts Aviate-issued tokens. Keep integration service identities and secrets separate from customer/staff logins. Punchout setup authentication remains buyer-specific and must map into organization authorization without granting platform administration.
+
+Implementation details, test coverage and startup instructions are in [keycloak.md](keycloak.md). Grainger authorization, mandatory privileged-user MFA, back-channel logout and operational deployment remain separate acceptance work.

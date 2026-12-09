@@ -1,0 +1,80 @@
+{
+    "realm": "aviate-supply",
+    "enabled": true,
+    "displayName": "Aviate Supply",
+    "displayNameHtml": "Aviate <span>Supply</span>",
+    "loginTheme": "aviate-supply",
+    "registrationAllowed": false,
+    "resetPasswordAllowed": true,
+    "verifyEmail": true,
+    "loginWithEmailAllowed": true,
+    "duplicateEmailsAllowed": false,
+    "rememberMe": false,
+    "bruteForceProtected": true,
+    "failureFactor": 5,
+    "waitIncrementSeconds": 60,
+    "maxFailureWaitSeconds": 900,
+    "ssoSessionIdleTimeout": 1800,
+    "ssoSessionMaxLifespan": 28800,
+    "accessTokenLifespan": 300,
+    "revokeRefreshToken": true,
+    "refreshTokenMaxReuse": 0,
+    "eventsEnabled": true,
+    "eventsExpiration": 604800,
+    "adminEventsEnabled": true,
+    "adminEventsDetailsEnabled": false,
+    "clients": [
+        {
+            "clientId": "aviate-supply-web",
+            "name": "Aviate Supply",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "clientAuthenticatorType": "client-secret",
+            "secret": "${KEYCLOAK_CLIENT_SECRET}",
+            "standardFlowEnabled": true,
+            "implicitFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "serviceAccountsEnabled": false,
+            "redirectUris": ["${AVIATE_APP_ORIGIN}/api/auth/callback"],
+            "webOrigins": ["${AVIATE_APP_ORIGIN}"],
+            "defaultClientScopes": ["profile", "email"],
+            "attributes": {
+                "pkce.code.challenge.method": "S256",
+                "post.logout.redirect.uris": "${AVIATE_APP_ORIGIN}/signed-out"
+            },
+            "protocolMappers": [
+                {
+                    "name": "aviate-application-roles",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-client-role-mapper",
+                    "consentRequired": false,
+                    "config": {
+                        "usermodel.clientRoleMapping.clientId": "aviate-supply-web",
+                        "claim.name": "aviate_roles",
+                        "jsonType.label": "String",
+                        "multivalued": "true",
+                        "id.token.claim": "true",
+                        "access.token.claim": "false",
+                        "userinfo.token.claim": "false"
+                    }
+                }
+            ]
+        }
+    ],
+    "roles": {
+        "client": {
+            "aviate-supply-web": [
+                { "name": "customer" },
+                { "name": "buyer" },
+                { "name": "approver" },
+                { "name": "organization-admin" },
+                { "name": "support" },
+                { "name": "catalog" },
+                { "name": "fulfillment" },
+                { "name": "finance" },
+                { "name": "platform-admin" }
+            ]
+        }
+    }
+}

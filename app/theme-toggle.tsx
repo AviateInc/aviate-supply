@@ -20,7 +20,12 @@ export default function ThemeToggle() {
                 /* System mode works without storage. */
             }
 
-            const next = saved === "light" || saved === "dark" ? saved : system.matches ? "dark" : "light";
+            const next =
+                saved === "light" || saved === "dark"
+                    ? saved
+                    : system.matches
+                      ? "dark"
+                      : "light";
             document.documentElement.dataset.theme = next;
             setTheme(next);
         }
@@ -40,7 +45,10 @@ export default function ThemeToggle() {
     }, []);
 
     function toggle() {
-        const next: Theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        const next: Theme =
+            document.documentElement.dataset.theme === "dark"
+                ? "light"
+                : "dark";
         document.documentElement.dataset.theme = next;
         setTheme(next);
 
@@ -58,7 +66,11 @@ export default function ThemeToggle() {
             onClick={toggle}
             aria-label="Dark mode"
             aria-pressed={theme === "dark"}
-            title={ theme === "dark" ? "Switch to light mode" : "Switch to dark mode" }
+            title={
+                theme === "dark"
+                    ? "Switch to light mode"
+                    : "Switch to dark mode"
+            }
         >
             <Sun className="theme-sun" size={19} aria-hidden="true" />
             <Moon className="theme-moon" size={19} aria-hidden="true" />

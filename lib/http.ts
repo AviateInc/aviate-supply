@@ -25,6 +25,8 @@ export function sameOrigin(request: Request) {
     // Next.js may normalize request.url to its internal bind address. Use the
     // actual request host for same-origin checks unless deployment pins an origin.
     const url = new URL(request.url);
-    const expected = process.env.APP_ORIGIN || `${url.protocol}//${request.headers.get("host") || url.host}`;
+    const expected =
+        process.env.APP_ORIGIN ||
+        `${url.protocol}//${request.headers.get("host") || url.host}`;
     return request.headers.get("origin") === expected;
 }

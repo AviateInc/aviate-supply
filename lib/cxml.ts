@@ -1,10 +1,24 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { createHash, timingSafeEqual } from "node:crypto";
 
-export const escapeXml = (value: unknown) => String(value).replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]!);
+export const escapeXml = (value: unknown) =>
+    String(value).replace(
+        /[<>&"']/g,
+        (c) =>
+            ({
+                "<": "&lt;",
+                ">": "&gt;",
+                "&": "&amp;",
+                '"': "&quot;",
+                "'": "&apos;",
+            })[c]!,
+    );
 
 export function parseSetup(xml: string) {
-    if (Buffer.byteLength(xml) > 256_000 || /<!ENTITY|<!DOCTYPE[^>]*\[/i.test(xml)) {
+    if (
+        Buffer.byteLength(xml) > 256_000 ||
+        /<!ENTITY|<!DOCTYPE[^>]*\[/i.test(xml)
+    ) {
         throw new Error("Unsupported XML declarations");
     }
 
@@ -26,12 +40,15 @@ export function parseSetup(xml: string) {
     const to = root?.Header?.To?.Credential;
 
     const required = (v: unknown) => {
-        if (typeof v !== "string" || !v || v.length > 4096) throw new Error("Invalid setup fields");
+        if (typeof v !== "string" || !v || v.length > 4096)
+            throw new Error("Invalid setup fields");
         return v;
     };
 
-    if (root?.Request?.["@_deploymentMode"] !== "test") throw new Error("Only test deployment mode is supported");
-    if (request?.["@_operation"] !== "create") throw new Error("Only create operations are supported");
+    if (root?.Request?.["@_deploymentMode"] !== "test")
+        throw new Error("Only test deployment mode is supported");
+    if (request?.["@_operation"] !== "create")
+        throw new Error("Only create operations are supported");
 
     return {
         payloadId: required(root?.["@_payloadID"]),
@@ -48,13 +65,22 @@ export function parseSetup(xml: string) {
 }
 
 export function equalSecret(a: string, b: string) {
-    return timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+    return timingSafeEqual(
+        createHash("sha256").update(a).digest(),
+        createHash("sha256").update(b).digest(),
+    );
 }
 
 export function validateReturnUrl(url: string, allowed: string[]) {
     const parsed = new URL(url);
 
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password || !allowed.includes(parsed.href)) throw new Error("Unapproved buyer return URL");
+    if (
+        parsed.protocol !== "https:" ||
+        parsed.username ||
+        parsed.password ||
+        !allowed.includes(parsed.href)
+    )
+        throw new Error("Unapproved buyer return URL");
     return parsed.href;
 }
 
