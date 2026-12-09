@@ -10,8 +10,14 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const standalone = path.join(root, ".next", "standalone");
 
 await access(path.join(standalone, "server.js"));
-await cp(path.join(root, ".next", "static"), path.join(standalone, ".next", "static"), { recursive: true });
-await cp(path.join(root, "public"), path.join(standalone, "public"), { recursive: true });
+await cp(
+    path.join(root, ".next", "static"),
+    path.join(standalone, ".next", "static"),
+    { recursive: true },
+);
+await cp(path.join(root, "public"), path.join(standalone, "public"), {
+    recursive: true,
+});
 
 const reservation = createServer();
 reservation.listen(0, "127.0.0.1");
@@ -21,14 +27,18 @@ const port = reservation.address().port;
 await new Promise((resolve) => reservation.close(resolve));
 
 const origin = `http://127.0.0.1:${port}`;
-const child = spawn(process.execPath, ["server.js"], { cwd: standalone, env: {
-    ...process.env,
-    PORT: String(port),
-    HOSTNAME: "127.0.0.1",
-    APP_ORIGIN: origin,
-    AUTH_ENABLED: "false",
-    DATABASE_URL: "",
-}, stdio: "ignore" });
+const child = spawn(process.execPath, ["server.js"], {
+    cwd: standalone,
+    env: {
+        ...process.env,
+        PORT: String(port),
+        HOSTNAME: "127.0.0.1",
+        APP_ORIGIN: origin,
+        AUTH_ENABLED: "false",
+        DATABASE_URL: "",
+    },
+    stdio: "ignore",
+});
 
 let exited = false;
 const closed = once(child, "close").then(() => {
@@ -38,10 +48,15 @@ const closed = once(child, "close").then(() => {
 try {
     let ready = false;
     for (let attempt = 0; attempt < 50; attempt++) {
-        if (exited) throw new Error("Temporary application server exited before it was ready");
+        if (exited)
+            throw new Error(
+                "Temporary application server exited before it was ready",
+            );
 
         try {
-            const response = await fetch(origin + "/api/auth/session", { signal: AbortSignal.timeout(1000) });
+            const response = await fetch(origin + "/api/auth/session", {
+                signal: AbortSignal.timeout(1000),
+            });
             ready = response.status === 200;
         } catch {
             /* Wait for startup. */
@@ -60,31 +75,85 @@ try {
     assert.ok(html.includes("Account access is being set up"));
     assert.ok(html.includes("Aviate_gold.png"));
 
-    console.log("PASS branded sign-in page renders safely when identity is not configured");
+    console.log(
+        "PASS branded sign-in page renders safely when identity is not configured",
+    );
 
     response = await fetch(origin + "/account", { redirect: "manual" });
     assert.ok([303, 307].includes(response.status));
     assert.ok(response.headers.get("location").includes("/sign-in"));
 
     console.log("PASS private account page redirects anonymous users");
+    for (const route of [
+        "/admin",
+        "/admin/organizations",
+        "/account/organizations/00000000-0000-0000-0000-000000000001",
+    ]) {
+        const protectedPage = await fetch(origin + route, {
+            redirect: "manual",
+        });
+        if ([303, 307].includes(protectedPage.status)) {
+            assert.ok(
+                protectedPage.headers.get("location").includes("/sign-in"),
+            );
+        } else {
+            // A loading boundary can flush before redirect() emits its browser redirect tag.
+            assert.equal(protectedPage.status, 200, route);
+            const body = await protectedPage.text();
+            const refresh = body.match(
+                /<meta[^>]+http-equiv="refresh"[^>]*>/i,
+            )?.[0];
+            assert.ok(
+                refresh?.includes("/sign-in"),
+                "Streamed page must redirect to sign-in: " + route,
+            );
+            assert.ok(
+                !body.includes(
+                    "Connected organizations and their current membership counts.",
+                ),
+            );
+            assert.ok(!body.includes("Organization members"));
+        }
+    }
+    console.log("PASS staff and business pages redirect anonymous visitors");
 
     response = await fetch(origin + "/api/auth/session");
     assert.equal(response.headers.get("cache-control"), "no-store");
-    assert.deepEqual(await response.json(), { configured: false, authenticated: false, user: null });
+    assert.deepEqual(await response.json(), {
+        configured: false,
+        authenticated: false,
+        user: null,
+    });
 
-    console.log("PASS public session context exposes no credentials or private account data");
+    console.log(
+        "PASS public session context exposes no credentials or private account data",
+    );
 
     for (const route of ["login", "logout"]) {
-        response = await fetch(`${origin}/api/auth/${route}`, { method: "POST", headers: { origin: "https://unapproved.example" }});
+        response = await fetch(`${origin}/api/auth/${route}`, {
+            method: "POST",
+            headers: { origin: "https://unapproved.example" },
+        });
         assert.equal(response.status, 403);
     }
 
-    response = await fetch(origin + "/api/auth/login", { method: "POST", headers: { origin, "content-type": "application/x-www-form-urlencoded" }, body: "returnTo=%2Faccount" });
+    response = await fetch(origin + "/api/auth/login", {
+        method: "POST",
+        headers: {
+            origin,
+            "content-type": "application/x-www-form-urlencoded",
+        },
+        body: "returnTo=%2Faccount",
+    });
     assert.equal(response.status, 503);
-    response = await fetch(origin + "/api/auth/callback?code=unapproved&state=unapproved");
+    response = await fetch(
+        origin + "/api/auth/callback?code=unapproved&state=unapproved",
+    );
     assert.equal(response.status, 503);
 
-    console.log("PASS authentication endpoints fail closed without configuration and reject foreign origins");
+    console.log(
+        "PASS authentication endpoints fail closed without configuration and reject foreign origins",
+    );
 
     response = await fetch(origin + "/signed-out");
     assert.equal(response.status, 200);

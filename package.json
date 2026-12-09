@@ -16,18 +16,24 @@
         "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
         "test:dev-origin": "node scripts/check-dev-origin.mjs",
         "auth:setup": "node scripts/setup-auth.mjs",
-        "test:auth-ui": "node scripts/check-auth-ui.mjs"
+        "test:auth-ui": "node scripts/check-auth-ui.mjs",
+        "auth:check": "tsx scripts/check-auth.ts",
+        "auth:cleanup": "tsx scripts/cleanup-auth.ts",
+        "test:keycloak": "node scripts/verify-keycloak.mjs"
     },
     "dependencies": {
+        "@tailwindcss/postcss": "^4.3.5",
         "fast-xml-parser": "^5.0.0",
         "jose": "6.3.1",
         "lucide-react": "latest",
         "next": "latest",
         "openid-client": "6.9.1",
         "pg": "^8.16.0",
+        "postcss": "^8.5.34",
         "react": "latest",
         "react-dom": "latest",
         "redis": "^5.0.0",
+        "tailwindcss": "^4.3.5",
         "zod": "^4.0.0"
     },
     "devDependencies": {
@@ -41,7 +47,8 @@
         "eslint-config-prettier": "10.2.0",
         "prettier": "3.10.2",
         "tsx": "^4.20.0",
-        "typescript": "^5.9.0"
+        "typescript": "^5.9.0",
+        "yaml": "2.9.1"
     },
     "engines": {
         "node": ">=22.13.0"

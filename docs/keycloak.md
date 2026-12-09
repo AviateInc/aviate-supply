@@ -8,18 +8,18 @@ Sign-in is at `/sign-in`, the protected profile is `/account`, and the header ha
 
 Successful sign-in creates a PostgreSQL user keyed by issuer + subject and a server-side session with a random opaque HttpOnly, SameSite=Lax cookie (Secure on HTTPS). Only the session-token hash is stored. Refresh tokens are encrypted at rest with the application authentication secret, never returned by the session API or stored in browser local storage. Role claims come from the dedicated application-role mapper; organization membership comes from PostgreSQL, not email/domain claims.
 
-Sessions have an eight-hour absolute lifetime and a 30-minute idle limit. Token refresh is serialized with a session-row lock and updates trusted role/profile claims. A revoked/disabled identity is rejected on the next refresh; a disabled application user is rejected immediately. This initial version does not implement Keycloak back-channel logout, so provider-side logout/role removal can take until token refresh to reach another app session. Application logout deletes the local session, attempts refresh-token revocation and redirects to the provider logout page; Keycloak may request confirmation. Provider failure ends the local session and displays the remaining provider-session limitation.
+Sessions have an eight-hour absolute lifetime and a 30-minute idle limit. Token refresh is serialized with a session-row lock and updates trusted role/profile claims. A revoked/disabled identity is rejected on the next refresh; a disabled application user is rejected immediately. Signed Keycloak back-channel logout immediately revokes matching application sessions. Logout tokens require the configured issuer, audience, signature, recent issue time, event claim and session or subject; replay receipts prevent an old notification from revoking a later session. Role removal is re-evaluated on token refresh. Application logout deletes the local session, attempts refresh-token revocation and redirects to the provider logout page; Keycloak may request confirmation. Provider failure ends the local session and displays the remaining provider-session limitation.
 
 ## Local setup
 
-Prerequisite: Docker Desktop with Compose. The machine used for implementation did not have Docker installed, so the real containers, imported realm, login theme and full Keycloak/PostgreSQL flow still need runtime acceptance.
+Prerequisite: Docker Desktop with Compose. On December 9, 2026, the local Keycloak, identity PostgreSQL, commerce PostgreSQL and Redis services started healthy, all commerce migrations applied, and a real-provider HTTP test passed sign-in, role mapping, durable sessions, back-channel logout and application logout. Theme assets loaded successfully; visual browser and owner acceptance remain pending.
 
 From the repository directory:
 
 ```powershell
 npm ci
 npm run auth:setup
-docker compose -f compose.yaml -f compose.auth.yaml up -d postgres redis keycloak
+docker compose -f compose.yaml -f compose.auth.yaml up -d --wait postgres redis keycloak
 docker compose run --rm migrate
 npm run dev
 ```
@@ -75,7 +75,7 @@ Realm import runs only when the realm does not already exist. Editing the JSON d
 | `KEYCLOAK_POSTGRES_PASSWORD`                         | Identity database password, separate from commerce.                                                                    |
 | `KEYCLOAK_ADMIN_USERNAME`, `KEYCLOAK_ADMIN_PASSWORD` | Local bootstrap operator credentials; not customer credentials.                                                        |
 
-Never log authentication query strings/codes, cookies, token responses, client secrets or encrypted token payloads. Restrict local `.env` files to the intended developer. Use production secret management, HTTPS and dedicated environment configuration before release. Periodically purge expired `auth_sessions` rows; an automated cleanup job is still operational work.
+Never log authentication query strings/codes, cookies, token responses, client secrets or encrypted token payloads. Restrict local `.env` files to the intended developer. Use production secret management, HTTPS and dedicated environment configuration before release. Run `npm run auth:cleanup` periodically to purge expired/idle sessions and expired logout replay receipts. Scheduling this cleanup remains operational work.
 
 ## Grainger boundary
 
@@ -92,6 +92,12 @@ This integration establishes Aviate customer/staff identity. It does not obtain 
 
 `npm test` includes signed mock-provider protocol tests and an isolated in-process PostgreSQL engine for migration/session lifecycle tests. These verify PKCE/state/nonce handling, token signature/audience/expiry rejection, email verification, issuer mismatch, encrypted state isolation, membership permissions, session rotation, account suspension, idle/absolute expiry and logout revocation. They do not certify the actual Keycloak image or prove multi-instance/container/network behavior.
 
-After `npm run build`, `npm run test:auth-ui` starts a temporary built-app instance on an available loopback port, verifies anonymous/configuration/error boundaries and styled-page delivery, then stops that instance. It does not start or stop the developer's normal server. Visual browser and real provider acceptance remain separate.
+After `npm run build`, `npm run test:auth-ui` starts a temporary built-app instance on an available loopback port, verifies anonymous/configuration/error boundaries and styled-page delivery, then stops that instance. It does not start or stop the developer's normal server. Visual browser acceptance remains separate.
 
 Changing `AUTH_SECRET` makes existing encrypted state unusable. For an immediate global application-session reset during an operator-managed rotation, revoke existing `auth_sessions` as part of that procedure; do not rely on waiting for the next token refresh.
+
+### Local runtime verification
+
+Run `npm run auth:check` for secret-safe Docker, discovery and migration readiness checks. With the stack and app available, `npm run test:keycloak` creates a temporary local test identity, verifies real-provider sign-in, supplied theme assets, buyer role mapping, database sessions, provider back-channel logout and app logout, then removes its test identity. It reuses an existing app server or stops only the temporary server it starts. It requires the local bootstrap credentials in ignored `.env`; it does not print them or create a permanent customer account.
+
+The default back-channel address reaches a host-run app through `host.docker.internal:3000`. Set `KEYCLOAK_BACKCHANNEL_LOGOUT_URL` before the first realm import when using another port or running the app in Docker (for example, `http://web:3000/api/auth/backchannel-logout`). Existing realms require an explicit Admin Console/API client update.

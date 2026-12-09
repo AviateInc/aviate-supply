@@ -21,6 +21,43 @@ services:
         volumes: ["keycloak-data:/var/lib/postgresql/data"]
         healthcheck:
             test:
+                [
+                    "CMD-SHELL",
+                    "pg_isready -U aviate_identity -d aviate_identity",
+                ]
+            interval: 5s
+            timeout: 3s
+            retries: 12
+    keycloak:
+        image: quay.io/keycloak/keycloak:26.8.2
+        command:
+            [
+                "start-dev",
+                "--import-realm",
+                "--spi-theme--static-max-age=-1",
+                "--spi-theme--cache-themes=false",
+                "--spi-theme--cache-templates=false",
+            ]
+        environment:
+            KC_DB: postgres
+            KC_DB_URL: jdbc:postgresql://keycloak-db:5432/aviate_identity
+            KC_DB_USERNAME: aviate_identity
+            KC_DB_PASSWORD: ${KEYCLOAK_POSTGRES_PASSWORD:?Run npm run auth:setup first}
+            KC_HOSTNAME: http://localhost:8080
+            KC_HEALTH_ENABLED: "true"
+            KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-aviate-admin}
+            KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Run npm run auth:setup first}
+            KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Run npm run auth:setup first}
+            AVIATE_APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+            AVIATE_BACKCHANNEL_LOGOUT_URL: ${KEYCLOAK_BACKCHANNEL_LOGOUT_URL:-http://host.docker.internal:3000/api/auth/backchannel-logout}
+        ports: ["127.0.0.1:8080:8080"]
+        volumes:
+            - ./keycloak/realm:/opt/keycloak/data/import:ro
+            - ./keycloak/themes/aviate-supply:/opt/keycloak/themes/aviate-supply:ro
+        depends_on:
+            keycloak-db: { condition: service_healthy }
+        healthcheck:
+            test:
                 - CMD
                 - bash
                 - -ec

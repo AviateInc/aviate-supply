@@ -1,0 +1,28 @@
+# Staff and organization access
+
+## Implemented locally
+
+The account page links to /admin only for staff roles. Every staff page independently loads the server session and checks permissions. Navigation does not grant access. Unknown roles and customer/organization roles have no staff permissions.
+
+| Keycloak application role                     | Current access                                                     |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| support                                       | Staff overview and read-only organization directory                |
+| catalog                                       | Staff overview; catalog workspace marked coming next               |
+| fulfillment                                   | Staff overview; order workspace marked coming next                 |
+| finance                                       | Staff overview; finance workspace marked coming next               |
+| platform-admin                                | Staff overview, directory and visibility of planned workspaces     |
+| customer, buyer, approver, organization-admin | Account and explicitly assigned business accounts; no staff access |
+
+Assign staff roles deliberately through the aviate-supply-web client in Keycloak. There is no self-service privilege assignment. Permissions describe read access only; they do not authorize unimplemented mutations, exports or supplier operations. Token role changes reach an existing session on refresh; operator offboarding must revoke provider sessions (back-channel logout) as well as remove roles. Mandatory staff MFA remains outstanding.
+
+## Business-account boundaries
+
+The account page links to /account/organizations/[id]. Each request rechecks membership and the acting user's enabled status in PostgreSQL. A Keycloak organization-admin role alone cannot grant membership. Nonmembers, including platform staff, receive the same not-found response for an inaccessible account.
+
+Buyers and approvers see their account name and own roles. An organization-admin membership additionally permits reading that organization's member names, emails and roles. Membership is checked again within the member query. Member details are limited to the first 100 with a visible notice; membership management and full member pagination remain future work.
+
+The staff directory lists organization names, kinds and distinct member counts in pages of 25; it does not return member identities. No revenue/order metrics are fabricated. No member invitations, role changes, catalog edits or order actions are enabled in this increment.
+
+## Verification and remaining acceptance
+
+Automated PostgreSQL tests cover fabricated cross-organization session claims, missing/deleted membership, disabled users, member-detail restrictions and staff role separation. The real Keycloak test additionally verifies buyer denial and support access to staff pages. The built-app UI check covers anonymous redirects. Visual/mobile/keyboard acceptance, MFA, audited membership provisioning and future action-level permissions remain open.

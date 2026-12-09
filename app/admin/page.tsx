@@ -1,0 +1,94 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { currentAccount } from "@/lib/auth/session";
+import { can } from "@/lib/auth/permissions";
+import WorkspaceFrame from "./workspace-frame";
+import AccountFrame from "../account-frame";
+
+export const metadata = { title: "Staff workspace | Aviate Supply" };
+export const dynamic = "force-dynamic";
+
+export default async function Admin() {
+    const session = await currentAccount();
+    if (!session) redirect("/sign-in?returnTo=%2Fadmin");
+    if (!can(session, "workspace:view")) {
+        return (
+            <AccountFrame>
+                <section className="account-intro">
+                    <h1>Staff access required</h1>
+                    <p>
+                        Your account does not have permission to open the staff
+                        workspace.
+                    </p>
+                    <Link className="button navy" href="/account">
+                        Your account
+                    </Link>
+                </section>
+            </AccountFrame>
+        );
+    }
+
+    return (
+        <WorkspaceFrame session={session}>
+            <section className="account-intro">
+                <span className="eyebrow dark">STAFF WORKSPACE</span>
+                <h1>Ready for the work ahead.</h1>
+                <p>
+                    Your operational workspace, with access based on your
+                    assigned responsibilities.
+                </p>
+            </section>
+
+            <div className="workspace-cards">
+                {can(session, "organizations:read") && (
+                    <section className="account-card">
+                        <h2>Organizations</h2>
+                        <p>
+                            Review connected business accounts and membership
+                            counts.
+                        </p>
+                        <Link
+                            className="button navy"
+                            href="/admin/organizations"
+                        >
+                            View organizations
+                        </Link>
+                    </section>
+                )}
+
+                {can(session, "catalog:read") && (
+                    <section className="account-card">
+                        <span className="workspace-status">Coming next</span>
+                        <h2>Catalog operations</h2>
+                        <p>
+                            Product publishing and catalog quality tools are
+                            being prepared.
+                        </p>
+                    </section>
+                )}
+
+                {can(session, "orders:read") && (
+                    <section className="account-card">
+                        <span className="workspace-status">Coming next</span>
+                        <h2>Order operations</h2>
+                        <p>
+                            Order handling and fulfillment tools will appear
+                            here when available.
+                        </p>
+                    </section>
+                )}
+
+                {can(session, "finance:read") && (
+                    <section className="account-card">
+                        <span className="workspace-status">Coming next</span>
+                        <h2>Finance</h2>
+                        <p>
+                            Reconciliation and financial reporting will appear
+                            here when available.
+                        </p>
+                    </section>
+                )}
+            </div>
+        </WorkspaceFrame>
+    );
+}

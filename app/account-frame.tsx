@@ -2,7 +2,9 @@ import Image from "next/image";
 import Link from "next/link";
 import ThemeToggle from "./theme-toggle";
 
-export default function AccountFrame({ children }: {
+export default function AccountFrame({
+    children,
+}: {
     children: React.ReactNode;
 }) {
     return (
@@ -14,7 +16,11 @@ export default function AccountFrame({ children }: {
 
             <header>
                 <div className="wrap proc-header">
-                    <Link className="brand" href="/" aria-label="Aviate Supply home">
+                    <Link
+                        className="brand"
+                        href="/"
+                        aria-label="Aviate Supply home"
+                    >
                         <Image
                             src="/Aviate_gold.png"
                             alt="Aviate"

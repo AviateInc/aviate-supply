@@ -42,7 +42,7 @@ Only loopback ports are published. The app is http://localhost:3000; host Postgr
 
 For local Next.js with containerized data services, copy `.env.example` to `.env.local` and set the same password in `DATABASE_URL`. For a direct migration, environment variables must be available to the process: `node --env-file=.env.local --import tsx scripts/migrate.ts`.
 
-Docker is not installed on the development machine used for this initial implementation, so Compose startup and PostgreSQL/Redis integration have not been verified there.
+The local PostgreSQL, Redis and Keycloak services were verified healthy on December 9, 2026, with migrations and a real-provider identity lifecycle test passing. Redis outage behavior and full commerce integration remain separate checks. See [Keycloak setup](docs/keycloak.md).
 
 ## Live catalog and transactions
 

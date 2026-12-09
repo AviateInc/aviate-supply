@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :root {
     color-scheme: light;
     --page: #ffffff;
@@ -2290,4 +2292,80 @@ body,
     .header-main .account-link {
         margin-right: 5px;
     }
+}
+
+.workspace-layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 38px;
+}
+.workspace-sidebar {
+    border-right: 1px solid var(--line);
+    padding-right: 24px;
+}
+.workspace-sidebar nav {
+    display: grid;
+    gap: 16px;
+    margin: 28px 0;
+    font-size: 14px;
+}
+.workspace-sidebar p,
+.workspace-status {
+    color: var(--muted);
+    font-size: 13px;
+}
+.workspace-content {
+    min-width: 0;
+}
+.workspace-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+.workspace-table {
+    overflow-x: auto;
+}
+.workspace-table table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    text-align: left;
+}
+.workspace-table caption {
+    text-align: left;
+    color: var(--muted);
+    padding: 12px 0;
+}
+.workspace-table th,
+.workspace-table td {
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+.workspace-table thead {
+    background: var(--surface);
+}
+@media (max-width: 900px) {
+    .workspace-layout {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+    .workspace-sidebar {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+        padding: 0 0 20px;
+    }
+    .workspace-sidebar nav {
+        display: flex;
+        flex-wrap: wrap;
+    }
+}
+@media (max-width: 640px) {
+    .workspace-cards {
+        grid-template-columns: 1fr;
+    }
+}
+
+.sign-in-aviate-line {
+    font-family: "Times New Roman", Times, serif;
 }

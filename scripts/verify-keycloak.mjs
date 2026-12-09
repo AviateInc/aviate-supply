@@ -1,0 +1,468 @@
+import assert from "node:assert/strict";
+import { readFile, cp } from "node:fs/promises";
+import { parseEnv } from "node:util";
+import { randomBytes, randomUUID, createHash } from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { Pool } from "pg";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const docker = parseEnv(await readFile(path.join(root, ".env"), "utf8"));
+const local = parseEnv(await readFile(path.join(root, ".env.local"), "utf8"));
+const env = { ...docker, ...local };
+const origin = new URL(env.APP_ORIGIN);
+const issuer = new URL(env.KEYCLOAK_ISSUER);
+const databaseUrl = new URL(env.DATABASE_URL);
+const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
+assert.ok(
+    origin.protocol === "http:" && loopback.has(origin.hostname),
+    "This fixture test is restricted to local HTTP development",
+);
+assert.ok(
+    issuer.protocol === "http:" && loopback.has(issuer.hostname),
+    "Use the bundled local identity realm",
+);
+assert.ok(
+    loopback.has(databaseUrl.hostname),
+    "Fixture cleanup is restricted to the local commerce database",
+);
+assert.equal(
+    env.AUTH_ENABLED,
+    "true",
+    "Configure local identity before testing",
+);
+const realmName = issuer.pathname.match(/^\/realms\/([^/]+)$/)?.[1];
+assert.ok(realmName);
+const provider = issuer.origin;
+const adminBase = provider + "/admin/realms/" + realmName;
+const pool = new Pool({
+    connectionString: env.DATABASE_URL,
+    connectionTimeoutMillis: 3000,
+});
+let child;
+let closed;
+let adminToken;
+let fixtureId;
+const fixtureTag = randomUUID();
+const username = "aviate-e2e-" + fixtureTag;
+const password = randomBytes(32).toString("base64url");
+const appCookies = new Map();
+const providerCookies = new Map();
+
+function cookies(response, jar) {
+    for (const value of response.headers.getSetCookie()) {
+        const pair = value.split(";")[0];
+        const separator = pair.indexOf("=");
+        if (separator < 0) continue;
+        const name = pair.slice(0, separator),
+            content = pair.slice(separator + 1);
+        if (/max-age=0(?:;|$)/i.test(value) || !content) jar.delete(name);
+        else jar.set(name, content);
+    }
+}
+async function browser(url, jar, options = {}) {
+    const headers = new Headers(options.headers || {});
+    if (jar.size)
+        headers.set(
+            "cookie",
+            [...jar].map(([key, value]) => key + "=" + value).join("; "),
+        );
+    const response = await fetch(url, {
+        ...options,
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(15000),
+    });
+    cookies(response, jar);
+    return response;
+}
+async function admin(suffix, options = {}) {
+    return fetch(adminBase + suffix, {
+        ...options,
+        headers: {
+            authorization: "Bearer " + adminToken,
+            "content-type": "application/json",
+            ...options.headers,
+        },
+        signal: AbortSignal.timeout(15000),
+    });
+}
+async function applicationReady() {
+    try {
+        const response = await fetch(new URL("/api/health", origin), {
+            signal: AbortSignal.timeout(2000),
+        });
+        if (
+            response.status === 200 &&
+            (await response.json()).service === "aviate-supply"
+        )
+            return true;
+        throw new Error(
+            "The configured app origin is occupied by a different or unhealthy service; no process was stopped",
+        );
+    } catch (error) {
+        if (error.message?.includes("occupied")) throw error;
+        return false;
+    }
+}
+async function startApplicationIfNeeded() {
+    if (await applicationReady()) return;
+    const standalone = path.join(root, ".next", "standalone");
+    await cp(
+        path.join(root, ".next", "static"),
+        path.join(standalone, ".next", "static"),
+        { recursive: true },
+    );
+    await cp(path.join(root, "public"), path.join(standalone, "public"), {
+        recursive: true,
+    });
+    child = spawn(process.execPath, ["server.js"], {
+        cwd: standalone,
+        env: {
+            ...process.env,
+            ...local,
+            HOSTNAME: "0.0.0.0",
+            PORT: origin.port || "80",
+        },
+        stdio: "ignore",
+    });
+    closed = once(child, "close");
+    let exited = false;
+    closed.then(() => {
+        exited = true;
+    });
+    for (let count = 0; count < 50; count++) {
+        if (exited) throw new Error("Temporary app server could not start");
+        if (await applicationReady()) return;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    throw new Error("Temporary app server startup timed out");
+}
+async function signIn() {
+    const begin = await browser(
+        new URL("/api/auth/login", origin),
+        appCookies,
+        {
+            method: "POST",
+            headers: {
+                origin: origin.origin,
+                "content-type": "application/x-www-form-urlencoded",
+            },
+            body: new URLSearchParams({ returnTo: "/account", theme: "dark" }),
+        },
+    );
+    assert.equal(
+        begin.status,
+        303,
+        "Application must start the login transaction",
+    );
+    const login = new URL(begin.headers.get("location"));
+    assert.equal(
+        login.origin,
+        provider,
+        "Credentials must stay on the configured identity provider",
+    );
+    assert.ok(
+        login.pathname.endsWith("/protocol/openid-connect/auth"),
+        "The identity provider must be available",
+    );
+    const formPage = await browser(login, providerCookies);
+    assert.equal(formPage.status, 200);
+    const html = await formPage.text();
+    assert.ok(
+        html.includes("aviate.css") && html.includes("aviate-theme.js"),
+        "The real Keycloak login must use the Aviate theme",
+    );
+    const stylesheet = [
+        ...html.matchAll(/href="([^"]+aviate\.css[^"]*)"/g),
+    ][0]?.[1]?.replaceAll("&amp;", "&");
+    assert.ok(stylesheet);
+    const cssUrl = new URL(stylesheet, provider);
+    assert.equal(cssUrl.origin, provider);
+    const css = await fetch(cssUrl);
+    assert.equal(css.status, 200);
+    assert.ok((await css.text()).includes("#d4af37"));
+    const logo = await fetch(new URL("../img/Aviate_gold.png", cssUrl));
+    assert.equal(
+        logo.status,
+        200,
+        "The login theme must serve the supplied logo",
+    );
+    const form = html.match(/<form\b[^>]*id="kc-form-login"[^>]*>/)?.[0];
+    const action = form
+        ?.match(/action="([^"]+)"/)?.[1]
+        ?.replaceAll("&amp;", "&");
+    assert.ok(action, "The identity provider must render the credential form");
+    const submit = new URL(action, provider);
+    assert.equal(
+        submit.origin,
+        provider,
+        "Never send test credentials to another origin",
+    );
+    const authenticated = await browser(submit, providerCookies, {
+        method: "POST",
+        headers: {
+            origin: provider,
+            "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+            username,
+            password,
+            credentialId: "",
+            login: "Sign in",
+        }),
+    });
+    assert.ok(
+        [302, 303].includes(authenticated.status),
+        "Keycloak must complete test-account authentication",
+    );
+    const callback = new URL(authenticated.headers.get("location"));
+    assert.equal(callback.origin, origin.origin);
+    assert.equal(callback.pathname, "/api/auth/callback");
+    const result = await browser(callback, appCookies);
+    assert.equal(result.status, 303);
+    assert.equal(
+        new URL(result.headers.get("location")).pathname,
+        "/account",
+        "The callback must accept the signed identity",
+    );
+    const context = await browser(
+        new URL("/api/auth/session", origin),
+        appCookies,
+    );
+    assert.equal(
+        (await context.json()).authenticated,
+        true,
+        "The server session must be active",
+    );
+}
+try {
+    const bootstrap = await fetch(
+        provider + "/realms/master/protocol/openid-connect/token",
+        {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+                grant_type: "password",
+                client_id: "admin-cli",
+                username: docker.KEYCLOAK_ADMIN_USERNAME,
+                password: docker.KEYCLOAK_ADMIN_PASSWORD,
+            }),
+        },
+    );
+    assert.equal(
+        bootstrap.status,
+        200,
+        "Local bootstrap administration must be available",
+    );
+    adminToken = (await bootstrap.json()).access_token;
+    const created = await admin("/users", {
+        method: "POST",
+        body: JSON.stringify({
+            username,
+            email: username + "@example.invalid",
+            enabled: true,
+            emailVerified: true,
+            firstName: "Identity",
+            lastName: "Fixture",
+            attributes: { aviate_test_fixture: [fixtureTag] },
+            credentials: [
+                { type: "password", value: password, temporary: false },
+            ],
+        }),
+    });
+    assert.equal(
+        created.status,
+        201,
+        "Create only the temporary local identity fixture",
+    );
+    const location = new URL(created.headers.get("location"));
+    assert.equal(location.origin, provider);
+    fixtureId = location.pathname.split("/").at(-1);
+    assert.match(fixtureId, /^[a-f0-9-]{36}$/i);
+    const clients = await admin(
+        "/clients?clientId=" + encodeURIComponent(env.KEYCLOAK_CLIENT_ID),
+    );
+    const client = (await clients.json()).find(
+        (item) => item.clientId === env.KEYCLOAK_CLIENT_ID,
+    );
+    assert.ok(client);
+    assert.ok(
+        client.attributes["backchannel.logout.url"],
+        "Configure back-channel logout on the imported client",
+    );
+    const role = await admin("/clients/" + client.id + "/roles/buyer");
+    assert.equal(role.status, 200);
+    const mapped = await admin(
+        "/users/" + fixtureId + "/role-mappings/clients/" + client.id,
+        { method: "POST", body: JSON.stringify([await role.json()]) },
+    );
+    assert.equal(mapped.status, 204);
+    await startApplicationIfNeeded();
+    const warmup = await fetch(
+        new URL("/api/auth/backchannel-logout", origin),
+        {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: "logout_token=unapproved",
+        },
+    );
+    assert.equal(
+        warmup.status,
+        400,
+        "The logout endpoint must be ready and reject unsigned requests",
+    );
+    await signIn();
+    const stored = await pool.query(
+        "SELECT s.token_hash,s.roles FROM auth_sessions s JOIN app_users u ON u.id=s.user_id WHERE u.issuer=$1 AND u.subject=$2",
+        [issuer.href.replace(/\/$/, ""), fixtureId],
+    );
+    assert.equal(stored.rowCount, 1);
+    assert.equal(
+        stored.rows[0].token_hash,
+        createHash("sha256")
+            .update(appCookies.get("aviate-session"))
+            .digest("hex"),
+    );
+    assert.ok(
+        stored.rows[0].roles.includes("buyer"),
+        "The real provider must map application roles",
+    );
+    const memberships = await pool.query(
+        "SELECT m.user_id FROM organization_memberships m JOIN app_users u ON u.id=m.user_id WHERE u.issuer=$1 AND u.subject=$2",
+        [issuer.href.replace(/\/$/, ""), fixtureId],
+    );
+    assert.equal(memberships.rowCount, 0);
+    console.log(
+        "PASS real Keycloak sign-in, Aviate theme/logo, role mapping and durable server session",
+    );
+    for (const route of ["/admin", "/admin/organizations"]) {
+        const denied = await browser(new URL(route, origin), appCookies);
+        assert.equal(denied.status, 200);
+        const deniedHtml = await denied.text();
+        assert.ok(
+            deniedHtml.includes(
+                route === "/admin"
+                    ? "Staff access required"
+                    : "Organization access required",
+            ),
+        );
+        assert.ok(
+            !deniedHtml.includes(
+                "Connected organizations and their current membership counts.",
+            ),
+        );
+    }
+    console.log(
+        "PASS buyer cannot open staff workspace or organization directory",
+    );
+    const loggedOut = await admin("/users/" + fixtureId + "/logout", {
+        method: "POST",
+    });
+    assert.equal(loggedOut.status, 204);
+    let revoked = false;
+    for (let attempt = 0; attempt < 30; attempt++) {
+        const response = await browser(
+            new URL("/api/auth/session", origin),
+            appCookies,
+        );
+        if (!(await response.json()).authenticated) {
+            revoked = true;
+            break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    assert.ok(revoked, "Provider-initiated logout must revoke the app session");
+    console.log(
+        "PASS real Keycloak back-channel logout revokes the Aviate session",
+    );
+    const supportRole = await admin("/clients/" + client.id + "/roles/support");
+    assert.equal(supportRole.status, 200);
+    const supportMapping = await admin(
+        "/users/" + fixtureId + "/role-mappings/clients/" + client.id,
+        { method: "POST", body: JSON.stringify([await supportRole.json()]) },
+    );
+    assert.equal(supportMapping.status, 204);
+    providerCookies.clear();
+    await signIn();
+    const workspace = await browser(new URL("/admin", origin), appCookies);
+    assert.equal(workspace.status, 200);
+    assert.ok((await workspace.text()).includes("View organizations"));
+    const directory = await browser(
+        new URL("/admin/organizations", origin),
+        appCookies,
+    );
+    assert.equal(directory.status, 200);
+    assert.ok(
+        (await directory.text()).includes(
+            "Connected organizations and their current membership counts.",
+        ),
+    );
+    console.log(
+        "PASS Keycloak support role opens staff workspace and database-backed organization directory",
+    );
+    const end = await browser(new URL("/api/auth/logout", origin), appCookies, {
+        method: "POST",
+        headers: { origin: origin.origin },
+    });
+    assert.equal(end.status, 303);
+    const logoutUrl = new URL(end.headers.get("location"));
+    assert.equal(logoutUrl.origin, provider);
+    assert.ok(logoutUrl.pathname.endsWith("/protocol/openid-connect/logout"));
+    const context = await browser(
+        new URL("/api/auth/session", origin),
+        appCookies,
+    );
+    assert.equal((await context.json()).authenticated, false);
+    console.log(
+        "PASS app-initiated logout clears the local session and redirects to provider logout",
+    );
+} finally {
+    try {
+        if (fixtureId && adminToken) {
+            const existing = await admin("/users/" + fixtureId);
+            if (existing.ok) {
+                const record = await existing.json();
+                assert.equal(
+                    record.username,
+                    username,
+                    "Only delete the fixture created by this run",
+                );
+                assert.equal(record.email, username + "@example.invalid");
+                if (record.attributes?.aviate_test_fixture)
+                    assert.equal(
+                        record.attributes.aviate_test_fixture[0],
+                        fixtureTag,
+                    );
+                const removed = await admin("/users/" + fixtureId, {
+                    method: "DELETE",
+                });
+                assert.equal(removed.status, 204);
+                await pool.query(
+                    "DELETE FROM organization_memberships WHERE user_id IN (SELECT id FROM app_users WHERE issuer=$1 AND subject=$2)",
+                    [issuer.href.replace(/\/$/, ""), fixtureId],
+                );
+                await pool.query(
+                    "DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM app_users WHERE issuer=$1 AND subject=$2)",
+                    [issuer.href.replace(/\/$/, ""), fixtureId],
+                );
+                await pool.query(
+                    "DELETE FROM app_users WHERE issuer=$1 AND subject=$2",
+                    [issuer.href.replace(/\/$/, ""), fixtureId],
+                );
+                console.log(
+                    "Removed temporary provider and application test identities",
+                );
+            }
+        }
+    } finally {
+        await pool.end();
+        if (child) {
+            child.kill();
+            await closed;
+            console.log("Stopped the temporary app test server");
+        }
+    }
+}

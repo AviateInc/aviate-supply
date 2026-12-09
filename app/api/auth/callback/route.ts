@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { authSettings,cookieOptions,flowCookie,sessionCookie,sessionLifetimeSeconds } from "@/lib/auth/settings";
+import { authSettings, cookieOptions, flowCookie, sessionCookie, sessionLifetimeSeconds } from "@/lib/auth/settings";
 import { decryptAuth } from "@/lib/auth/crypto";
 import { finishLogin, parseAuthFlow } from "@/lib/auth/oidc";
 import { createAccountSession } from "@/lib/auth/session";

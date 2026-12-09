@@ -41,7 +41,10 @@
             "defaultClientScopes": ["profile", "email"],
             "attributes": {
                 "pkce.code.challenge.method": "S256",
-                "post.logout.redirect.uris": "${AVIATE_APP_ORIGIN}/signed-out"
+                "post.logout.redirect.uris": "${AVIATE_APP_ORIGIN}/signed-out",
+                "backchannel.logout.url": "${AVIATE_BACKCHANNEL_LOGOUT_URL}",
+                "backchannel.logout.session.required": "true",
+                "backchannel.logout.revoke.offline.tokens": "false"
             },
             "protocolMappers": [
                 {
@@ -59,21 +62,40 @@
                         "userinfo.token.claim": "false"
                     }
                 }
-            ]
+            ],
+            "frontchannelLogout": false
         }
     ],
     "roles": {
         "client": {
             "aviate-supply-web": [
-                { "name": "customer" },
-                { "name": "buyer" },
-                { "name": "approver" },
-                { "name": "organization-admin" },
-                { "name": "support" },
-                { "name": "catalog" },
-                { "name": "fulfillment" },
-                { "name": "finance" },
-                { "name": "platform-admin" }
+                {
+                    "name": "customer"
+                },
+                {
+                    "name": "buyer"
+                },
+                {
+                    "name": "approver"
+                },
+                {
+                    "name": "organization-admin"
+                },
+                {
+                    "name": "support"
+                },
+                {
+                    "name": "catalog"
+                },
+                {
+                    "name": "fulfillment"
+                },
+                {
+                    "name": "finance"
+                },
+                {
+                    "name": "platform-admin"
+                }
             ]
         }
     }

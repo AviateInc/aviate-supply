@@ -8,10 +8,11 @@ export async function POST(request: Request) {
     if (!sameOrigin(request)) return Response.json({ error: "Unapproved request origin" }, { status: 403 });
     const settings = authSettings();
 
-    if (!settings)return Response.json({ error: "Account access is not configured" }, { status: 503 });
+    if (!settings) return Response.json({ error: "Account access is not configured" }, { status: 503 });
 
     try {
         if (!request.headers.get("content-type") ?.startsWith("application/x-www-form-urlencoded")) throw new Error("Invalid form");
+
         const form = new URLSearchParams(await readBody(request, 8000));
         const { url, flow } = await beginLogin(settings, form.get("returnTo"), form.get("theme"));
         const response = NextResponse.redirect(url, 303);

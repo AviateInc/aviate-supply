@@ -18,6 +18,7 @@ export default async function SignIn({ searchParams }: {
     if (settings && (await headers()).get("host") !== new URL(settings.origin).host) {
         const canonical = new URL("/sign-in", settings.origin);
         canonical.searchParams.set("returnTo", safeReturnTo(params.returnTo));
+
         if (params.error) canonical.searchParams.set("error", params.error);
         redirect(canonical.href);
     }
@@ -37,7 +38,7 @@ export default async function SignIn({ searchParams }: {
                         <br />
                         Your account.
                         <br />
-                        <em>One Aviate.</em>
+                        <em className="sign-in-aviate-line">One Aviate.</em>
                     </h1>
 
                     <p>
@@ -103,7 +104,7 @@ export default async function SignIn({ searchParams }: {
                         enabled={configured}
                         returnTo={safeReturnTo(params.returnTo)}
                     />
-                    
+
                     <div className="sign-in-security">
                         <ShieldCheck size={17} />
                         <span>
