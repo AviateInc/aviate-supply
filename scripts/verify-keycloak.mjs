@@ -624,6 +624,116 @@ try {
     console.log(
         "PASS durable cart save, server prices, owner binding, stale-tab rejection and retry-safe guest merge",
     );
+    async function addressRequest(input, requestOrigin = origin.origin) {
+        return browser(new URL("/api/account/addresses", origin), appCookies, {
+            method: "POST",
+            headers: {
+                origin: requestOrigin,
+                "content-type": "application/json",
+            },
+            body: JSON.stringify(input),
+        });
+    }
+    const initialAddresses = await browser(
+        new URL("/api/account/addresses", origin),
+        appCookies,
+    );
+    assert.equal(initialAddresses.status, 200);
+    assert.equal(initialAddresses.headers.get("cache-control"), "no-store");
+    const addressOwner = (await initialAddresses.json()).ownerId;
+    const addressFields = {
+        label: "Integration shipping",
+        recipient: "Integration Fixture",
+        company: "",
+        line1: "123 Example Way",
+        line2: "",
+        city: "Example City",
+        region: "WA",
+        postalCode: "98101",
+        country: "US",
+        phone: "",
+        instructions: "Synthetic test address",
+        defaultShipping: true,
+        defaultBilling: true,
+    };
+    const addressCreate = {
+        action: "create",
+        ownerId: addressOwner,
+        id: randomUUID(),
+        address: addressFields,
+    };
+    assert.equal(
+        (await addressRequest(addressCreate, "https://unapproved.invalid"))
+            .status,
+        403,
+    );
+    assert.equal(
+        (await addressRequest({ ...addressCreate, ownerId: randomUUID() }))
+            .status,
+        403,
+    );
+    assert.equal(
+        (
+            await addressRequest({
+                ...addressCreate,
+                address: { ...addressFields, postalCode: "bad" },
+            })
+        ).status,
+        400,
+    );
+    const createdAddress = await addressRequest(addressCreate);
+    assert.equal(createdAddress.status, 200);
+    assert.equal((await createdAddress.json()).addresses.length, 1);
+    const repeatedAddress = await addressRequest(addressCreate);
+    assert.equal(repeatedAddress.status, 200);
+    assert.equal((await repeatedAddress.json()).addresses.length, 1);
+    const secondAddress = {
+        ...addressCreate,
+        id: randomUUID(),
+        address: {
+            ...addressFields,
+            label: "Integration office",
+            defaultBilling: false,
+        },
+    };
+    const createdSecond = await addressRequest(secondAddress);
+    assert.equal(createdSecond.status, 200);
+    const savedAddresses = (await createdSecond.json()).addresses;
+    assert.equal(
+        savedAddresses.filter((address) => address.defaultShipping).length,
+        1,
+    );
+    assert.equal(
+        savedAddresses.filter((address) => address.defaultBilling).length,
+        1,
+    );
+    assert.equal(
+        (
+            await addressRequest({
+                ...addressCreate,
+                action: "update",
+                revision: 1,
+            })
+        ).status,
+        409,
+        "Changed defaults invalidate an older editor revision",
+    );
+    const removedAddress = await addressRequest({
+        action: "delete",
+        ownerId: addressOwner,
+        id: secondAddress.id,
+        revision: 1,
+    });
+    assert.equal(removedAddress.status, 200);
+    const addressPage = await browser(
+        new URL("/account/addresses", origin),
+        appCookies,
+    );
+    assert.equal(addressPage.status, 200);
+    assert.ok((await addressPage.text()).includes("Integration shipping"));
+    console.log(
+        "PASS account address creation, default selection, retry safety, stale-edit rejection, format validation and removal",
+    );
     const loggedOut = await admin("/users/" + fixtureId + "/logout", {
         method: "POST",
     });
@@ -667,6 +777,17 @@ try {
     assert.equal(restoredCart.items[0].quantity, 1);
     console.log(
         "PASS saved cart survives provider logout and a fresh MFA session",
+    );
+    const restoredAddresses = await browser(
+        new URL("/api/account/addresses", origin),
+        appCookies,
+    );
+    assert.equal(restoredAddresses.status, 200);
+    const restoredAddressBook = await restoredAddresses.json();
+    assert.equal(restoredAddressBook.ownerId, addressOwner);
+    assert.equal(restoredAddressBook.addresses[0].id, addressCreate.id);
+    console.log(
+        "PASS saved address book survives provider logout and a fresh MFA session",
     );
     const workspace = await browser(new URL("/admin", origin), appCookies);
     assert.equal(workspace.status, 200);
@@ -1146,6 +1267,16 @@ try {
                     "account_cart_merges",
                     "account_cart_items",
                     "account_carts",
+                ])
+                    await pool.query(
+                        "DELETE FROM " +
+                            table +
+                            " WHERE user_id IN (SELECT id FROM app_users WHERE issuer=$1 AND subject=$2)",
+                        [issuer.href.replace(/\/$/, ""), fixtureId],
+                    );
+                for (const table of [
+                    "account_address_events",
+                    "account_addresses",
                 ])
                     await pool.query(
                         "DELETE FROM " +

@@ -89,15 +89,16 @@ export function authConfigured() {
     }
 }
 
+export const authReturnPaths = [
+    "/",
+    "/account",
+    "/admin",
+    "/admin/organizations",
+    "/invite",
+    "/account/addresses",
+] as const;
 export function safeReturnTo(value: unknown) {
-    if (
-        value === "/" ||
-        value === "/admin" ||
-        value === "/admin/organizations" ||
-        value === "/invite"
-    )
-        return value;
-    return "/account";
+    return authReturnPaths.find((path) => path === value) ?? "/account";
 }
 
 export const sessionCookie = "aviate-session";

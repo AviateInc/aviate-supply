@@ -68,6 +68,10 @@ Organization administrators can now manage buyer/approver memberships and privat
 
 Signed-in personal carts now persist in PostgreSQL with owner/mode isolation, optimistic revisions and explicit, replay-safe guest-cart merging. The storefront shows save state and retains unavailable items for review; active punchout carts stay separate. See [durable-carts.md](durable-carts.md). This advances SHOP-08 and the cart portion of SHOP-09; live catalog/pricing, browser/device acceptance, durable orders and full checkout remain open.
 
+## Address book implementation checkpoint
+
+Customers can now save, edit and remove account-owned U.S. addresses, choose default shipping/billing addresses and retain optional delivery instructions. Owner checks, format validation, stale-edit protection and metadata-only audit events are implemented. See [address-book.md](address-book.md). This advances the address-book portions of PAY-02 and CUST-05; postal validation, checkout selection, contact preferences and full acceptance remain open.
+
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
 ### Aviate customer and staff identity

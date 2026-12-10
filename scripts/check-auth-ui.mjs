@@ -87,6 +87,7 @@ try {
     for (const route of [
         "/admin",
         "/admin/organizations",
+        "/account/addresses",
         "/admin/organizations/00000000-0000-0000-0000-000000000001",
         "/account/organizations/00000000-0000-0000-0000-000000000001",
     ]) {
@@ -125,6 +126,30 @@ try {
     assert.equal(anonymousMutation.status, 401);
     assert.equal(anonymousMutation.headers.get("cache-control"), "no-store");
     console.log("PASS organization mutations reject anonymous callers");
+    const anonymousAddresses = await fetch(origin + "/api/account/addresses");
+    assert.equal(anonymousAddresses.status, 401);
+    assert.equal(anonymousAddresses.headers.get("cache-control"), "no-store");
+    const anonymousAddressWrite = await fetch(
+        origin + "/api/account/addresses",
+        {
+            method: "POST",
+            headers: { origin, "content-type": "application/json" },
+            body: "{}",
+        },
+    );
+    assert.equal(anonymousAddressWrite.status, 401);
+    const foreignAddressWrite = await fetch(origin + "/api/account/addresses", {
+        method: "POST",
+        headers: {
+            origin: "https://unapproved.invalid",
+            "content-type": "application/json",
+        },
+        body: "{}",
+    });
+    assert.equal(foreignAddressWrite.status, 403);
+    console.log(
+        "PASS personal addresses reject anonymous and foreign-origin requests",
+    );
     const anonymousCart = await fetch(origin + "/api/cart");
     assert.equal(anonymousCart.status, 401);
     assert.equal(anonymousCart.headers.get("cache-control"), "no-store");

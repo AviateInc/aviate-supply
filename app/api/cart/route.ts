@@ -32,12 +32,12 @@ function failure(error: unknown) {
         return Response.json({ error: error.message }, { status: 409, headers });
     }
 
-    return Response.json( { error: "Your account cart is temporarily unavailable. Refresh to check the latest saved items." }, { status: 503, headers });
+    return Response.json({ error: "Your account cart is temporarily unavailable. Refresh to check the latest saved items." }, { status: 503, headers });
 }
 
 export async function GET() {
     try {
-        if (await punchoutSession()){
+        if (await punchoutSession()) {
             return Response.json({ error: "Punchout carts are kept separate from account carts." }, { status: 409, headers });
         }
 
@@ -46,7 +46,7 @@ export async function GET() {
             return Response.json({ authenticated: false }, { status: 401, headers });
         }
 
-        return Response.json(await present(await readSavedCart( session, process.env.CATALOG_MODE === "live" ? "live" : "demo" )), { headers });
+        return Response.json(await present(await readSavedCart(session, process.env.CATALOG_MODE === "live" ? "live" : "demo")), { headers });
     } catch (error) {
         return failure(error);
     }

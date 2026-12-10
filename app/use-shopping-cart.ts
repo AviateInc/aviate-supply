@@ -20,6 +20,7 @@ type AccountCart = {
 function guest(): GuestCart {
     const stored = localStorage.getItem(guestKey);
     if (stored) return guestCartSchema.parse(JSON.parse(stored));
+
     const legacy = cartLinesSchema.parse(JSON.parse(localStorage.getItem(legacyKey) || "[]"));
     const value = { mergeId: crypto.randomUUID(), items: legacy };
 
@@ -76,7 +77,7 @@ export default function useShoppingCart(products: Product[]) {
 
             try {
                 const check = await fetch("/api/punchout/session", { cache: "no-store" });
-                if (!check.ok) throw Error("Unable to verify the shopping session. Refresh before continuing.");
+                if (!check.ok)throw Error("Unable to verify the shopping session. Refresh before continuing.");
                 const buyer = await check.json();
 
                 if (cancelled || request !== generation.current) return;
@@ -89,6 +90,7 @@ export default function useShoppingCart(products: Product[]) {
                     setLines(items);
                 } else {
                     const response = await fetch("/api/cart", { cache: "no-store" });
+
                     if (cancelled || request !== generation.current) return;
                     if (response.status === 401) {
                         const value = guest();
