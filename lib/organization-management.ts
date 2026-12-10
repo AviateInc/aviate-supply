@@ -1,3 +1,4 @@
+import { requireOrganizationManagement } from "./auth/organization-access";
 import { z } from "zod";
 import { db } from "./db";
 import type { AccountSession, AuthDatabase } from "./auth/session";
@@ -23,8 +24,10 @@ export async function changeOrganization(
     input: unknown,
     database?: AuthDatabase,
 ) {
-    requirePermission(session, "organizations:manage");
+    if (!session) throw new AccessDenied();
     const command = organizationCommand.parse(input);
+    if (command.action === "create")
+        requirePermission(session, "organizations:manage");
     const client = await (database ?? db()).connect();
     try {
         await client.query("BEGIN");
@@ -33,6 +36,13 @@ export async function changeOrganization(
             [session!.user.id],
         );
         if (!actor.rows.length) throw new AccessDenied();
+        if (command.action !== "create")
+            await requireOrganizationManagement(
+                session,
+                command.organizationId,
+                client,
+                command.role,
+            );
         const target = await client.query(
             "SELECT id FROM app_users WHERE issuer=$1 AND lower(email)=lower($2) AND ($3::boolean OR (email_verified=true AND disabled_at IS NULL)) ORDER BY id LIMIT 2 FOR SHARE",
             [actor.rows[0].issuer, command.email, command.action === "revoke"],
@@ -118,6 +128,17 @@ export async function changeOrganization(
                         [userId, command.organizationId, command.role],
                     );
                     await audit("role-revoked", command.role);
+                    if (command.role === "organization-admin") {
+                        const cancelled = await client.query(
+                            "UPDATE organization_invitations SET revoked_at=now() WHERE organization_id=$1 AND created_by=$2 AND delegated=true AND accepted_at IS NULL AND revoked_at IS NULL RETURNING id",
+                            [command.organizationId, userId],
+                        );
+                        for (const invite of cancelled.rows)
+                            await client.query(
+                                "INSERT INTO organization_invitation_events(invitation_id,actor_user_id,action) VALUES ($1,$2,'revoked')",
+                                [invite.id, session.user.id],
+                            );
+                    }
                     changed = true;
                 }
             }

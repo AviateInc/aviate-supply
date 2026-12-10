@@ -25,20 +25,37 @@ export default function InvitationAcceptance() {
 
         if (fragment) {
             tokenRef.current = fragment;
-            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+            window.history.replaceState(
+                null,
+                "",
+                window.location.pathname + window.location.search,
+            );
         }
 
         async function prepare() {
             try {
                 if (tokenRef.current) {
-                    const response = await fetch("/api/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "remember", token: tokenRef.current })});
+                    const response = await fetch("/api/invitations", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({
+                            action: "remember",
+                            token: tokenRef.current,
+                        }),
+                    });
 
-                    if (!response.ok) throw Error("This invitation link is invalid or unavailable.");
+                    if (!response.ok)
+                        throw Error(
+                            "This invitation link is invalid or unavailable.",
+                        );
                 }
 
-                const response = await fetch("/api/auth/session", { cache: "no-store" });
+                const response = await fetch("/api/auth/session", {
+                    cache: "no-store",
+                });
 
-                if (!response.ok) throw Error("Account access is temporarily unavailable.");
+                if (!response.ok)
+                    throw Error("Account access is temporarily unavailable.");
 
                 const session = await response.json();
 
@@ -48,15 +65,28 @@ export default function InvitationAcceptance() {
                     setReady(true);
 
                     if (session.authenticated) {
-                        const preview = await fetch("/api/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "preview" }) });
+                        const preview = await fetch("/api/invitations", {
+                            method: "POST",
+                            headers: { "content-type": "application/json" },
+                            body: JSON.stringify({ action: "preview" }),
+                        });
                         const information = await preview.json();
 
-                        if (!preview.ok)throw Error(information.error || "Could not open invitation.");
+                        if (!preview.ok)
+                            throw Error(
+                                information.error ||
+                                    "Could not open invitation.",
+                            );
                         if (active) setDetails(information);
                     }
                 }
             } catch (error) {
-                if (active) setMessage(error instanceof Error ? error.message : "Could not open invitation.");
+                if (active)
+                    setMessage(
+                        error instanceof Error
+                            ? error.message
+                            : "Could not open invitation.",
+                    );
             }
         }
 
@@ -69,7 +99,9 @@ export default function InvitationAcceptance() {
     return (
         <section className="account-card">
             <h2>Connect your organization</h2>
-            { !ready && !message && ( <p role="status">Preparing your invitation...</p> )}
+            {!ready && !message && (
+                <p role="status">Preparing your invitation...</p>
+            )}
             {ready &&
                 (name ? (
                     <>
@@ -92,14 +124,37 @@ export default function InvitationAcceptance() {
                                 setMessage("");
 
                                 try {
-                                    const response = await fetch("/api/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "accept"}) });
+                                    const response = await fetch(
+                                        "/api/invitations",
+                                        {
+                                            method: "POST",
+                                            headers: {
+                                                "content-type":
+                                                    "application/json",
+                                            },
+                                            body: JSON.stringify({
+                                                action: "accept",
+                                            }),
+                                        },
+                                    );
                                     const result = await response.json();
 
-                                    if (!response.ok) throw Error(result.error || "Could not accept invitation.");
-                                    router.push("/account/organizations/" + result.organizationId);
+                                    if (!response.ok)
+                                        throw Error(
+                                            result.error ||
+                                                "Could not accept invitation.",
+                                        );
+                                    router.push(
+                                        "/account/organizations/" +
+                                            result.organizationId,
+                                    );
                                     router.refresh();
                                 } catch (error) {
-                                    setMessage(error instanceof Error ? error.message : "Could not accept invitation.");
+                                    setMessage(
+                                        error instanceof Error
+                                            ? error.message
+                                            : "Could not accept invitation.",
+                                    );
                                 } finally {
                                     busy.current = false;
                                     setPending(false);
@@ -127,12 +182,15 @@ export default function InvitationAcceptance() {
                             do not have one.
                         </p>
 
-                        <Link className="button navy" href="/sign-in?returnTo=%2Finvite">
+                        <Link
+                            className="button navy"
+                            href="/sign-in?returnTo=%2Finvite"
+                        >
                             Sign in to continue
                         </Link>
                     </>
                 ))}
-                
+
             <p role="status">{message}</p>
         </section>
     );

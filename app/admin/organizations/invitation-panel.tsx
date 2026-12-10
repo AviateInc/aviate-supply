@@ -11,9 +11,14 @@ type Invitation = {
     status: string;
 };
 
-export default function InvitationPanel({ organizationId, invitations }: {
+export default function InvitationPanel({
+    organizationId,
+    invitations,
+    allowAdministratorRole = true,
+}: {
     organizationId: string;
     invitations: Invitation[];
+    allowAdministratorRole?: boolean;
 }) {
     const router = useRouter();
     const busy = useRef(false);
@@ -22,7 +27,16 @@ export default function InvitationPanel({ organizationId, invitations }: {
     const [message, setMessage] = useState("");
 
     async function send(input: unknown) {
-        const response = await fetch("/api/admin/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
+        const response = await fetch(
+            allowAdministratorRole
+                ? "/api/admin/invitations"
+                : "/api/organizations/invitations",
+            {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(input),
+            },
+        );
         const result = await response.json();
 
         if (!response.ok) {
@@ -62,13 +76,24 @@ export default function InvitationPanel({ organizationId, invitations }: {
                     const data = new FormData(form);
 
                     try {
-                        const result = await send({ action: "create", organizationId, email: data.get("email"), role: data.get("role") });
+                        const result = await send({
+                            action: "create",
+                            organizationId,
+                            email: data.get("email"),
+                            role: data.get("role"),
+                        });
                         setUrl(result.url);
-                        setMessage("Invitation created. Copy the link now; it is only shown once.");
+                        setMessage(
+                            "Invitation created. Copy the link now; it is only shown once.",
+                        );
                         form.reset();
                         router.refresh();
                     } catch (error) {
-                        setMessage(error instanceof Error ? error.message : "Could not create invitation.");
+                        setMessage(
+                            error instanceof Error
+                                ? error.message
+                                : "Could not create invitation.",
+                        );
                     } finally {
                         busy.current = false;
                         setPending(false);
@@ -85,9 +110,11 @@ export default function InvitationPanel({ organizationId, invitations }: {
                     <select name="role">
                         <option value="buyer">Buyer</option>
                         <option value="approver">Approver</option>
-                        <option value="organization-admin">
-                            Organization administrator
-                        </option>
+                        {allowAdministratorRole && (
+                            <option value="organization-admin">
+                                Organization administrator
+                            </option>
+                        )}
                     </select>
                 </label>
 
@@ -101,7 +128,11 @@ export default function InvitationPanel({ organizationId, invitations }: {
                 <div className="invitation-link">
                     <label>
                         Private invitation link
-                        <input readOnly value={url} onFocus={(event) => event.target.select()} />
+                        <input
+                            readOnly
+                            value={url}
+                            onFocus={(event) => event.target.select()}
+                        />
                     </label>
 
                     <button
@@ -137,35 +168,50 @@ export default function InvitationPanel({ organizationId, invitations }: {
 
                             <p>
                                 Expires{" "}
-                                { invite.expiresAt.replace("T", " ").slice(0, 19) }{" "}
+                                {invite.expiresAt
+                                    .replace("T", " ")
+                                    .slice(0, 19)}{" "}
                                 UTC
                             </p>
-                            {invite.status === "Pending" && (
-                                <button
-                                    className="button navy"
-                                    disabled={pending}
-                                    onClick={async () => {
-                                        if (busy.current) return;
-                                        busy.current = true;
-                                        setPending(true);
-                                        setMessage("");
+                            {(invite.status === "Pending" ||
+                                invite.status === "Unavailable") &&
+                                (allowAdministratorRole ||
+                                    invite.role !== "organization-admin") && (
+                                    <button
+                                        className="button navy"
+                                        disabled={pending}
+                                        onClick={async () => {
+                                            if (busy.current) return;
+                                            busy.current = true;
+                                            setPending(true);
+                                            setMessage("");
 
-                                        try {
-                                            await send({ action: "revoke", organizationId, id: invite.id });
-                                            setUrl("");
-                                            setMessage("Invitation revoked.");
-                                            router.refresh();
-                                        } catch (error) {
-                                            setMessage(error instanceof Error ? error.message : "Could not revoke invitation.");
-                                        } finally {
-                                            busy.current = false;
-                                            setPending(false);
-                                        }
-                                    }}
-                                >
-                                    Revoke invitation
-                                </button>
-                            )}
+                                            try {
+                                                await send({
+                                                    action: "revoke",
+                                                    organizationId,
+                                                    id: invite.id,
+                                                });
+                                                setUrl("");
+                                                setMessage(
+                                                    "Invitation revoked.",
+                                                );
+                                                router.refresh();
+                                            } catch (error) {
+                                                setMessage(
+                                                    error instanceof Error
+                                                        ? error.message
+                                                        : "Could not revoke invitation.",
+                                                );
+                                            } finally {
+                                                busy.current = false;
+                                                setPending(false);
+                                            }
+                                        }}
+                                    >
+                                        Revoke invitation
+                                    </button>
+                                )}
                         </li>
                     ))}
                 </ul>

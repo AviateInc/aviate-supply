@@ -1,3 +1,6 @@
+import OrganizationForm from "../../../admin/organizations/organization-form";
+import InvitationPanel from "../../../admin/organizations/invitation-panel";
+import { listInvitations } from "@/lib/invitations";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/session";
@@ -24,6 +27,18 @@ export default async function Organization({
         throw error;
     }
 
+    let invitationData;
+    if (result.organization.roles.includes("organization-admin")) {
+        try {
+            invitationData = await listInvitations(
+                session,
+                result.organization.id,
+            );
+        } catch (error) {
+            if (error instanceof AccessDenied) notFound();
+            throw error;
+        }
+    }
     return (
         <AccountFrame>
             <Link href="/account">Back to your account</Link>
@@ -39,6 +54,60 @@ export default async function Organization({
                 </p>
             </section>
 
+            {invitationData && (
+                <>
+                    <section className="account-card">
+                        <h2>Manage purchasing roles</h2>
+                        <p>
+                            Assign buyer and approver access to existing users
+                            in this organization. Contact a platform
+                            administrator for changes to organization
+                            administrators.
+                        </p>
+                        <OrganizationForm
+                            organizationId={result.organization.id}
+                            allowAdministratorRole={false}
+                        />
+                    </section>
+                    <InvitationPanel
+                        organizationId={result.organization.id}
+                        allowAdministratorRole={false}
+                        invitations={invitationData.invitations.map(
+                            (invite) => ({
+                                ...invite,
+                                expiresAt: invite.expires_at.toISOString(),
+                            }),
+                        )}
+                    />
+                    <section className="account-card">
+                        <h2>Invitation activity</h2>
+                        <p>Latest 25 events for this organization.</p>
+                        {invitationData.events.length ? (
+                            <ul className="membership-list">
+                                {invitationData.events.map((event) => (
+                                    <li key={event.id}>
+                                        <strong>{event.actor}</strong>
+                                        <p>
+                                            {event.action}: {event.email}
+                                        </p>
+                                        <time
+                                            dateTime={event.created_at.toISOString()}
+                                        >
+                                            {event.created_at
+                                                .toISOString()
+                                                .replace("T", " ")
+                                                .slice(0, 19)}{" "}
+                                            UTC
+                                        </time>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p>No invitation activity yet.</p>
+                        )}
+                    </section>
+                </>
+            )}
             {result.organization.roles.includes("organization-admin") ? (
                 <section className="account-card">
                     <h2>Organization members</h2>
@@ -49,7 +118,7 @@ export default async function Organization({
                             <caption>
                                 Current members
                                 {result.hasMoreMembers
-                                    ? " ? first 100 shown"
+                                    ? " - first 100 shown"
                                     : ""}
                             </caption>
 
@@ -72,6 +141,28 @@ export default async function Organization({
                                                     role.replaceAll("-", " "),
                                                 )
                                                 .join(", ")}
+                                            {member.roles
+                                                .filter(
+                                                    (role) =>
+                                                        role === "buyer" ||
+                                                        role === "approver",
+                                                )
+                                                .map((role) => (
+                                                    <OrganizationForm
+                                                        key={role}
+                                                        organizationId={
+                                                            result.organization
+                                                                .id
+                                                        }
+                                                        allowAdministratorRole={
+                                                            false
+                                                        }
+                                                        member={{
+                                                            email: member.email,
+                                                            role,
+                                                        }}
+                                                    />
+                                                ))}
                                         </td>
                                     </tr>
                                 ))}

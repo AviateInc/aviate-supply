@@ -60,6 +60,10 @@ Platform administrators can now create organizations with an initial administrat
 
 Platform administrators can now create private, seven-day organization invitation links, review status/activity and revoke pending links. Recipients must sign in with the intended verified identity and explicitly accept; matching membership and audit records commit atomically. Links can be copied and shared manually; email delivery and automatic identity registration remain pending. See [invitations.md](invitations.md). This advances ORG-02 and ID-09 without completing their broader acceptance requirements.
 
+## Delegated administration checkpoint
+
+Organization administrators can now manage buyer/approver memberships and private invitations within their own live database membership scope. Staff access and administrator-role changes remain platform-only. Removing a delegated administrator also revokes their pending delegated invitations atomically. See [delegated-administration.md](delegated-administration.md). This advances ORG-02, ORG-10, ID-08 and ID-09; department/cost-center management, email delivery, staff lifecycle operations and full acceptance remain open.
+
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
 ### Aviate customer and staff identity

@@ -1,7 +1,11 @@
 import AccountFrame from "../account-frame";
 import InvitationAcceptance from "./invitation-acceptance";
 
-export const metadata = { title: "Accept invitation | Aviate Supply", referrer: "no-referrer" as const, robots: { index: false, follow: false }};
+export const metadata = {
+    title: "Accept invitation | Aviate Supply",
+    referrer: "no-referrer" as const,
+    robots: { index: false, follow: false },
+};
 
 export default function Invite() {
     return (

@@ -7,10 +7,12 @@ export default function OrganizationForm({
     organizationId,
     member,
     requestId,
+    allowAdministratorRole = true,
 }: {
     organizationId?: string;
     member?: { email: string; role: string };
     requestId?: string;
+    allowAdministratorRole?: boolean;
 }) {
     const router = useRouter();
     const busy = useRef(false);
@@ -50,11 +52,16 @@ export default function OrganizationForm({
                         };
 
                 try {
-                    const response = await fetch("/api/admin/organizations", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify(input),
-                    });
+                    const response = await fetch(
+                        allowAdministratorRole
+                            ? "/api/admin/organizations"
+                            : "/api/organizations/memberships",
+                        {
+                            method: "POST",
+                            headers: { "content-type": "application/json" },
+                            body: JSON.stringify(input),
+                        },
+                    );
                     const result = await response.json();
 
                     if (!response.ok) {
@@ -132,9 +139,11 @@ export default function OrganizationForm({
                             <select name="role">
                                 <option value="buyer">Buyer</option>
                                 <option value="approver">Approver</option>
-                                <option value="organization-admin">
-                                    Organization administrator
-                                </option>
+                                {allowAdministratorRole && (
+                                    <option value="organization-admin">
+                                        Organization administrator
+                                    </option>
+                                )}
                             </select>
                         </label>
                     )}

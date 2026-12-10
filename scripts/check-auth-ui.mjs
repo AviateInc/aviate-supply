@@ -125,6 +125,30 @@ try {
     assert.equal(anonymousMutation.status, 401);
     assert.equal(anonymousMutation.headers.get("cache-control"), "no-store");
     console.log("PASS organization mutations reject anonymous callers");
+    for (const route of [
+        "/api/organizations/memberships",
+        "/api/organizations/invitations",
+    ]) {
+        const anonymous = await fetch(origin + route, {
+            method: "POST",
+            headers: { origin, "content-type": "application/json" },
+            body: "{}",
+        });
+        assert.equal(anonymous.status, 401);
+        assert.equal(anonymous.headers.get("cache-control"), "no-store");
+        const foreign = await fetch(origin + route, {
+            method: "POST",
+            headers: {
+                origin: "https://unapproved.invalid",
+                "content-type": "application/json",
+            },
+            body: "{}",
+        });
+        assert.equal(foreign.status, 403);
+    }
+    console.log(
+        "PASS scoped organization APIs reject anonymous and foreign-origin requests",
+    );
     const anonymousInvitation = await fetch(origin + "/api/admin/invitations", {
         method: "POST",
         headers: { origin, "content-type": "application/json" },

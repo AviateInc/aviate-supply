@@ -34,3 +34,7 @@ Only platform-admin has organizations:manage. Organization creation and existing
 ## Invitation permissions
 
 Only platform-admin can create/list/revoke organization invitations. Acceptance is available to the explicitly invited, enabled user with the matching verified email and issuer. Organization roles cannot become platform roles. See [invitations.md](invitations.md).
+
+## Delegated organization access
+
+An enabled, verified organization-admin member may grant/remove buyer and approver roles and manage those invitations only in their own organization. They have no staff workspace/API access and cannot change organization-admin or platform roles. The shared guard rechecks live membership while locking the organization. Removing their administrator role revokes their pending delegated invitations. See [delegated-administration.md](delegated-administration.md).

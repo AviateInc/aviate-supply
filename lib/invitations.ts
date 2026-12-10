@@ -1,8 +1,9 @@
+import { requireOrganizationManagement } from "./auth/organization-access";
 import { randomBytes, createHash } from "node:crypto";
 import { z } from "zod";
 import { db } from "./db";
 import type { AccountSession, AuthDatabase } from "./auth/session";
-import { AccessDenied, requirePermission } from "./auth/permissions";
+import { AccessDenied } from "./auth/permissions";
 import { OrganizationConflict } from "./organization-management";
 export const invitationToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const draft = z
@@ -22,7 +23,7 @@ export async function createInvitation(
     input: unknown,
     database?: AuthDatabase,
 ) {
-    requirePermission(session, "organizations:manage");
+    if (!session) throw new AccessDenied();
     const command = draft.parse(input);
     const client = await (database ?? db()).connect();
     try {
@@ -37,6 +38,12 @@ export async function createInvitation(
             [command.organizationId],
         );
         if (!org.rows.length) throw new AccessDenied();
+        const scope = await requireOrganizationManagement(
+            session,
+            command.organizationId,
+            client,
+            command.role,
+        );
         const duplicate = await client.query(
             "SELECT id FROM organization_invitations WHERE organization_id=$1 AND email=$2 AND role=$3 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now()",
             [command.organizationId, command.email, command.role],
@@ -47,7 +54,7 @@ export async function createInvitation(
             );
         const token = randomBytes(32).toString("base64url");
         const result = await client.query(
-            "INSERT INTO organization_invitations(organization_id,issuer,email,role,token_hash,created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",
+            "INSERT INTO organization_invitations(organization_id,issuer,email,role,token_hash,created_by,delegated) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id",
             [
                 command.organizationId,
                 actor.rows[0].issuer,
@@ -55,6 +62,7 @@ export async function createInvitation(
                 command.role,
                 hash(token),
                 session!.user.id,
+                !scope.platform,
             ],
         );
         await client.query(
@@ -75,7 +83,7 @@ export async function revokeInvitation(
     input: unknown,
     database?: AuthDatabase,
 ) {
-    requirePermission(session, "organizations:manage");
+    if (!session) throw new AccessDenied();
     const { id, organizationId } = z
         .object({ id: z.uuid(), organizationId: z.uuid() })
         .strict()
@@ -93,10 +101,16 @@ export async function revokeInvitation(
             [organizationId],
         );
         const result = await client.query(
-            "SELECT accepted_at,revoked_at FROM organization_invitations WHERE id=$1 AND organization_id=$2 FOR UPDATE",
+            "SELECT accepted_at,revoked_at,role FROM organization_invitations WHERE id=$1 AND organization_id=$2 FOR UPDATE",
             [id, organizationId],
         );
         if (!result.rows.length) throw new AccessDenied();
+        await requireOrganizationManagement(
+            session,
+            organizationId,
+            client,
+            result.rows[0].role,
+        );
         if (result.rows[0].accepted_at)
             throw new OrganizationConflict(
                 "This invitation has already been accepted. Manage the membership instead.",
@@ -166,6 +180,16 @@ export async function acceptInvitation(
             await client.query("COMMIT");
             return { organizationId, alreadyAccepted: true };
         }
+        if (invite.delegated) {
+            const authority = await client.query(
+                "SELECT u.id FROM app_users u JOIN organization_memberships m ON m.user_id=u.id WHERE u.id=$1 AND u.disabled_at IS NULL AND u.email_verified=true AND m.organization_id=$2 AND m.role='organization-admin' FOR SHARE OF u",
+                [invite.created_by, organizationId],
+            );
+            if (!authority.rows.length)
+                throw new OrganizationConflict(
+                    "This invitation is no longer available. Ask your organization administrator for a new link.",
+                );
+        }
         if (invite.revoked_at || !invite.valid)
             throw new OrganizationConflict(
                 "This invitation is unavailable. Ask your administrator for a new link.",
@@ -201,33 +225,43 @@ export async function listInvitations(
     organizationId: string,
     database?: AuthDatabase,
 ) {
-    requirePermission(session, "organizations:manage");
+    if (!session) throw new AccessDenied();
     z.uuid().parse(organizationId);
-    const store = database ?? db();
-    const invitations = await store.query(
-        "SELECT id,email,role,expires_at,CASE WHEN accepted_at IS NOT NULL THEN 'Accepted' WHEN revoked_at IS NOT NULL THEN 'Revoked' WHEN expires_at<=now() THEN 'Expired' ELSE 'Pending' END AS status FROM organization_invitations WHERE organization_id=$1 ORDER BY created_at DESC,id LIMIT 25",
-        [organizationId],
-    );
-    const events = await store.query(
-        "SELECT e.id::text,e.action,e.created_at,u.display_name AS actor,i.email FROM organization_invitation_events e JOIN organization_invitations i ON i.id=e.invitation_id JOIN app_users u ON u.id=e.actor_user_id WHERE i.organization_id=$1 ORDER BY e.id DESC LIMIT 25",
-        [organizationId],
-    );
-    return {
-        invitations: invitations.rows as {
-            id: string;
-            email: string;
-            role: string;
-            expires_at: Date;
-            status: string;
-        }[],
-        events: events.rows as {
-            id: string;
-            action: string;
-            created_at: Date;
-            actor: string;
-            email: string;
-        }[],
-    };
+    const client = await (database ?? db()).connect();
+    try {
+        await client.query("BEGIN");
+        await requireOrganizationManagement(session, organizationId, client);
+        const invitations = await client.query(
+            "SELECT id,email,role,expires_at,CASE WHEN accepted_at IS NOT NULL THEN 'Accepted' WHEN revoked_at IS NOT NULL THEN 'Revoked' WHEN expires_at<=now() THEN 'Expired' WHEN delegated AND NOT EXISTS (SELECT 1 FROM organization_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.organization_id=organization_invitations.organization_id AND m.user_id=organization_invitations.created_by AND m.role='organization-admin' AND u.disabled_at IS NULL AND u.email_verified=true) THEN 'Unavailable' ELSE 'Pending' END AS status FROM organization_invitations WHERE organization_id=$1 ORDER BY created_at DESC,id LIMIT 25",
+            [organizationId],
+        );
+        const events = await client.query(
+            "SELECT e.id::text,e.action,e.created_at,u.display_name AS actor,i.email FROM organization_invitation_events e JOIN organization_invitations i ON i.id=e.invitation_id JOIN app_users u ON u.id=e.actor_user_id WHERE i.organization_id=$1 ORDER BY e.id DESC LIMIT 25",
+            [organizationId],
+        );
+        await client.query("COMMIT");
+        return {
+            invitations: invitations.rows as {
+                id: string;
+                email: string;
+                role: string;
+                expires_at: Date;
+                status: string;
+            }[],
+            events: events.rows as {
+                id: string;
+                action: string;
+                created_at: Date;
+                actor: string;
+                email: string;
+            }[],
+        };
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 }
 
 export async function previewInvitation(
@@ -238,7 +272,7 @@ export async function previewInvitation(
     if (!session) throw new AccessDenied();
     const token = invitationToken.parse(raw);
     const result = await (database ?? db()).query(
-        "SELECT o.name,i.role,i.accepted_at,i.accepted_by,i.revoked_at,i.expires_at>now() AS valid FROM organization_invitations i JOIN organizations o ON o.id=i.organization_id JOIN app_users u ON u.id=$2 AND u.issuer=i.issuer AND lower(u.email)=i.email AND u.email_verified=true AND u.disabled_at IS NULL WHERE i.token_hash=$1",
+        "SELECT o.name,i.role,i.accepted_at,i.accepted_by,i.revoked_at,i.expires_at>now() AS valid FROM organization_invitations i JOIN organizations o ON o.id=i.organization_id JOIN app_users u ON u.id=$2 AND u.issuer=i.issuer AND lower(u.email)=i.email AND u.email_verified=true AND u.disabled_at IS NULL WHERE i.token_hash=$1 AND (NOT i.delegated OR EXISTS (SELECT 1 FROM organization_memberships m JOIN app_users inviter ON inviter.id=m.user_id WHERE m.organization_id=i.organization_id AND m.user_id=i.created_by AND m.role='organization-admin' AND inviter.disabled_at IS NULL AND inviter.email_verified=true))",
         [hash(token), session.user.id],
     );
     const invite = result.rows[0];

@@ -6,7 +6,7 @@ Platform administrators can open /admin/organizations, create a customer or proc
 
 Use an email belonging to an existing Aviate Supply user who has completed sign-in at least once. For a new organization, your own signed-in administrator email can be the initial organization administrator. Granting a role requires an enabled, verified user in the same identity issuer as the acting administrator; ambiguous email matches are rejected. Removing roles also permits disabled accounts. This does not create Keycloak accounts, send invitations, or assign platform staff roles.
 
-Support staff keep their read-only organization directory. Buyers and organization administrators cannot use the staff mutation API. Organization administrators retain their own member view; delegated self-service membership editing remains future work.
+Support staff keep their read-only organization directory. Buyers and organization administrators cannot use the staff mutation API. Organization administrators can manage buyer/approver roles and invitations in their own organization through the account page; administrator-role changes remain platform-only.
 
 ## Permissions and consistency
 
@@ -20,8 +20,12 @@ Every successful change appends actor, organization, target user, action, busine
 
 Database tests cover permission denial, issuer separation, transaction rollback, role escalation rejection, request replay, last-administrator protection and audit contents. The real-Keycloak test exercises these HTTP workflows with a disposable MFA-authenticated platform administrator and organization, checks read-only support denial and foreign-origin rejection, then removes only its own fixtures.
 
-Email delivery and automatic identity provisioning, delegated membership administration, search/full member pagination, departments, budgets, purchasing approval workflows, and production/mobile/keyboard acceptance remain separate roadmap work.
+Email delivery and automatic identity provisioning, search/full member pagination, departments, budgets, purchasing approval workflows, and production/mobile/keyboard acceptance remain separate roadmap work.
 
 ## Invitation extension
 
 Private invitation creation, acceptance, expiry, revocation and audit activity are available to platform administrators. Share links manually while email delivery is pending; see [invitations.md](invitations.md). Existing direct role assignment still requires a user who has signed in at least once.
+
+## Delegated administration extension
+
+Organization administrators now manage only buyer/approver access within their own live database membership scope. Staff routes and administrator grants remain restricted to platform administrators. See [delegated-administration.md](delegated-administration.md) for scope and offboarding behavior.

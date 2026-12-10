@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import {
@@ -46,12 +46,9 @@ test("organization management is atomic, audited, replay-safe and cannot grant p
         organizations: [],
     };
     try {
-        for (const file of [
-            "001-foundation.sql",
-            "002-identity.sql",
-            "003-backchannel-logout.sql",
-            "004-organization-audit.sql",
-        ])
+        for (const file of (await readdir(new URL("../db/", import.meta.url)))
+            .filter((file) => file.endsWith(".sql"))
+            .sort())
             await pg.exec(
                 await readFile(
                     new URL("../db/" + file, import.meta.url),

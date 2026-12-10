@@ -75,7 +75,7 @@ async function main() {
         });
         try {
             const result = await pool.query(
-                "SELECT to_regclass('app_users') AS users,to_regclass('organization_memberships') AS memberships,to_regclass('auth_sessions') AS sessions,to_regclass('auth_logout_events') AS logout_events,to_regclass('organization_audit_events') AS organization_audit,to_regclass('organization_invitations') AS invitations,to_regclass('organization_invitation_events') AS invitation_events",
+                "SELECT to_regclass('app_users') AS users,to_regclass('organization_memberships') AS memberships,to_regclass('auth_sessions') AS sessions,to_regclass('auth_logout_events') AS logout_events,to_regclass('organization_audit_events') AS organization_audit,to_regclass('organization_invitations') AS invitations,to_regclass('organization_invitation_events') AS invitation_events,EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='organization_invitations' AND column_name='delegated') AS delegated_invitations",
             );
             if (Object.values(result.rows[0]).some((value) => !value))
                 throw new Error("Migrations missing");
