@@ -125,6 +125,27 @@ try {
     assert.equal(anonymousMutation.status, 401);
     assert.equal(anonymousMutation.headers.get("cache-control"), "no-store");
     console.log("PASS organization mutations reject anonymous callers");
+    const anonymousCart = await fetch(origin + "/api/cart");
+    assert.equal(anonymousCart.status, 401);
+    assert.equal(anonymousCart.headers.get("cache-control"), "no-store");
+    const anonymousCartWrite = await fetch(origin + "/api/cart", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: "{}",
+    });
+    assert.equal(anonymousCartWrite.status, 401);
+    const foreignCart = await fetch(origin + "/api/cart", {
+        method: "POST",
+        headers: {
+            origin: "https://unapproved.invalid",
+            "content-type": "application/json",
+        },
+        body: "{}",
+    });
+    assert.equal(foreignCart.status, 403);
+    console.log(
+        "PASS account carts reject anonymous writes and foreign origins",
+    );
     for (const route of [
         "/api/organizations/memberships",
         "/api/organizations/invitations",

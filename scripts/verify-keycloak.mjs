@@ -85,20 +85,55 @@ async function browser(url, jar, options = {}) {
     const headers = new Headers(options.headers || {});
 
     if (jar.size) {
-        headers.set("cookie", [...jar].map(([key, value]) => key + "=" + value).join("; "));
+        headers.set(
+            "cookie",
+            [...jar].map(([key, value]) => key + "=" + value).join("; "),
+        );
     }
 
-    const response = await fetch(url, { ...options, headers, redirect: "manual", signal: AbortSignal.timeout(15000) });
+    const response = await fetch(url, {
+        ...options,
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(15000),
+    });
     cookies(response, jar);
     return response;
 }
 
 async function admin(suffix, options = {}, retry = true) {
-    const response = await fetch(adminBase + suffix, { ...options, headers: { authorization: "Bearer " + adminToken, "content-type": "application/json", ...options.headers }, signal: AbortSignal.timeout(15000) });
+    const response = await fetch(adminBase + suffix, {
+        ...options,
+        headers: {
+            authorization: "Bearer " + adminToken,
+            "content-type": "application/json",
+            ...options.headers,
+        },
+        signal: AbortSignal.timeout(15000),
+    });
 
     if (response.status === 401 && retry) {
-        const renewed = await fetch(provider + "/realms/master/protocol/openid-connect/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "password", client_id: "admin-cli", username: docker.KEYCLOAK_ADMIN_USERNAME, password: docker.KEYCLOAK_ADMIN_PASSWORD }), signal: AbortSignal.timeout(10000) });
-        assert.equal(renewed.status, 200, "Temporary test operator session must renew for cleanup");
+        const renewed = await fetch(
+            provider + "/realms/master/protocol/openid-connect/token",
+            {
+                method: "POST",
+                headers: {
+                    "content-type": "application/x-www-form-urlencoded",
+                },
+                body: new URLSearchParams({
+                    grant_type: "password",
+                    client_id: "admin-cli",
+                    username: docker.KEYCLOAK_ADMIN_USERNAME,
+                    password: docker.KEYCLOAK_ADMIN_PASSWORD,
+                }),
+                signal: AbortSignal.timeout(10000),
+            },
+        );
+        assert.equal(
+            renewed.status,
+            200,
+            "Temporary test operator session must renew for cleanup",
+        );
         adminToken = (await renewed.json()).access_token;
         return admin(suffix, options, false);
     }
@@ -108,9 +143,17 @@ async function admin(suffix, options = {}, retry = true) {
 
 async function applicationReady() {
     try {
-        const response = await fetch(new URL("/api/health", origin), { signal: AbortSignal.timeout(2000) });
-        if (response.status === 200 && (await response.json()).service === "aviate-supply") return true;
-        throw new Error("The configured app origin is occupied by a different or unhealthy service; no process was stopped");
+        const response = await fetch(new URL("/api/health", origin), {
+            signal: AbortSignal.timeout(2000),
+        });
+        if (
+            response.status === 200 &&
+            (await response.json()).service === "aviate-supply"
+        )
+            return true;
+        throw new Error(
+            "The configured app origin is occupied by a different or unhealthy service; no process was stopped",
+        );
     } catch (error) {
         if (error.message?.includes("occupied")) throw error;
         return false;
@@ -120,9 +163,24 @@ async function applicationReady() {
 async function startApplicationIfNeeded() {
     if (await applicationReady()) return;
     const standalone = path.join(root, ".next", "standalone");
-    await cp(path.join(root, ".next", "static"), path.join(standalone, ".next", "static"), { recursive: true });
-    await cp(path.join(root, "public"), path.join(standalone, "public"), { recursive: true });
-    child = spawn(process.execPath, ["server.js"], { cwd: standalone, env: { ...process.env, ...local, HOSTNAME: "0.0.0.0", PORT: origin.port || "80" }, stdio: "ignore" });
+    await cp(
+        path.join(root, ".next", "static"),
+        path.join(standalone, ".next", "static"),
+        { recursive: true },
+    );
+    await cp(path.join(root, "public"), path.join(standalone, "public"), {
+        recursive: true,
+    });
+    child = spawn(process.execPath, ["server.js"], {
+        cwd: standalone,
+        env: {
+            ...process.env,
+            ...local,
+            HOSTNAME: "0.0.0.0",
+            PORT: origin.port || "80",
+        },
+        stdio: "ignore",
+    });
     closed = once(child, "close");
     let exited = false;
 
@@ -150,31 +208,78 @@ async function followProvider(response) {
 }
 
 async function submitOtp(html, code, enrollment = false) {
-    const form = html.match(/<form\b[^>]*id="kc-(?:totp-settings|otp-login)-form"[^>]*>/)?.[0];
-    assert.ok(form, "Keycloak must require authenticator enrollment or verification");
-    const action = new URL(form.match(/action="([^"]+)"/)[1].replaceAll("&amp;", "&"), provider);
+    const form = html.match(
+        /<form\b[^>]*id="kc-(?:totp-settings|otp-login)-form"[^>]*>/,
+    )?.[0];
+    assert.ok(
+        form,
+        "Keycloak must require authenticator enrollment or verification",
+    );
+    const action = new URL(
+        form.match(/action="([^"]+)"/)[1].replaceAll("&amp;", "&"),
+        provider,
+    );
     assert.equal(action.origin, provider);
-    const data = new URLSearchParams({ [enrollment ? "totp" : "otp"]: code, login: "Sign in" });
+    const data = new URLSearchParams({
+        [enrollment ? "totp" : "otp"]: code,
+        login: "Sign in",
+    });
 
     if (enrollment) {
         data.set("totpSecret", fixtureOtpSecret);
         data.set("userLabel", "Temporary MFA verification fixture");
     }
 
-    return followProvider(await browser(action, providerCookies, { method: "POST", headers: { origin: provider, "content-type": "application/x-www-form-urlencoded" }, body: data }));
+    return followProvider(
+        await browser(action, providerCookies, {
+            method: "POST",
+            headers: {
+                origin: provider,
+                "content-type": "application/x-www-form-urlencoded",
+            },
+            body: data,
+        }),
+    );
 }
 
 async function signIn(returnTo = "/account") {
-    const begin = await browser(new URL("/api/auth/login", origin), appCookies, { method: "POST", headers: { origin: origin.origin, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ returnTo, theme: "dark" }) });
-    assert.equal(begin.status, 303, "Application must start the login transaction");
+    const begin = await browser(
+        new URL("/api/auth/login", origin),
+        appCookies,
+        {
+            method: "POST",
+            headers: {
+                origin: origin.origin,
+                "content-type": "application/x-www-form-urlencoded",
+            },
+            body: new URLSearchParams({ returnTo, theme: "dark" }),
+        },
+    );
+    assert.equal(
+        begin.status,
+        303,
+        "Application must start the login transaction",
+    );
     const login = new URL(begin.headers.get("location"));
-    assert.equal(login.origin, provider, "Credentials must stay on the configured identity provider");
-    assert.ok(login.pathname.endsWith("/protocol/openid-connect/auth"), "The identity provider must be available");
+    assert.equal(
+        login.origin,
+        provider,
+        "Credentials must stay on the configured identity provider",
+    );
+    assert.ok(
+        login.pathname.endsWith("/protocol/openid-connect/auth"),
+        "The identity provider must be available",
+    );
     const formPage = await browser(login, providerCookies);
     assert.equal(formPage.status, 200);
     const html = await formPage.text();
-    assert.ok(html.includes("aviate.css") && html.includes("aviate-theme.js"), "The real Keycloak login must use the Aviate theme");
-    const stylesheet = [ ...html.matchAll(/href="([^"]+aviate\.css[^"]*)"/g) ][0]?.[1]?.replaceAll("&amp;", "&");
+    assert.ok(
+        html.includes("aviate.css") && html.includes("aviate-theme.js"),
+        "The real Keycloak login must use the Aviate theme",
+    );
+    const stylesheet = [
+        ...html.matchAll(/href="([^"]+aviate\.css[^"]*)"/g),
+    ][0]?.[1]?.replaceAll("&amp;", "&");
     assert.ok(stylesheet);
     const cssUrl = new URL(stylesheet, provider);
     assert.equal(cssUrl.origin, provider);
@@ -182,38 +287,86 @@ async function signIn(returnTo = "/account") {
     assert.equal(css.status, 200);
     assert.ok((await css.text()).includes("#d4af37"));
     const logo = await fetch(new URL("../img/Aviate_gold.png", cssUrl));
-    assert.equal(logo.status, 200, "The login theme must serve the supplied logo");
+    assert.equal(
+        logo.status,
+        200,
+        "The login theme must serve the supplied logo",
+    );
     const form = html.match(/<form\b[^>]*id="kc-form-login"[^>]*>/)?.[0];
-    const action = form ?.match(/action="([^"]+)"/)?.[1] ?.replaceAll("&amp;", "&");
+    const action = form
+        ?.match(/action="([^"]+)"/)?.[1]
+        ?.replaceAll("&amp;", "&");
     assert.ok(action, "The identity provider must render the credential form");
     const submit = new URL(action, provider);
-    assert.equal(submit.origin, provider, "Never send test credentials to another origin");
+    assert.equal(
+        submit.origin,
+        provider,
+        "Never send test credentials to another origin",
+    );
 
-    let authenticated = await browser(submit, providerCookies, { method: "POST", headers: { origin: provider, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ username, password, credentialId: "", login: "Sign in" }) });
+    let authenticated = await browser(submit, providerCookies, {
+        method: "POST",
+        headers: {
+            origin: provider,
+            "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+            username,
+            password,
+            credentialId: "",
+            login: "Sign in",
+        }),
+    });
     authenticated = await followProvider(authenticated);
-    assert.equal(authenticated.status, 200, "Password alone must not finish authentication");
+    assert.equal(
+        authenticated.status,
+        200,
+        "Password alone must not finish authentication",
+    );
 
     let mfaHtml = await authenticated.text();
-    const beforeMfa = await browser(new URL("/api/auth/session", origin), appCookies);
-    assert.equal((await beforeMfa.json()).authenticated, false, "Password alone must not create an app session");
+    const beforeMfa = await browser(
+        new URL("/api/auth/session", origin),
+        appCookies,
+    );
+    assert.equal(
+        (await beforeMfa.json()).authenticated,
+        false,
+        "Password alone must not create an app session",
+    );
 
     if (!fixtureOtpSecret) {
         assert.ok(mfaHtml.includes("Set up Microsoft Authenticator"));
         assert.ok(mfaHtml.includes("Other account"));
         assert.ok(mfaHtml.includes("kc-totp-secret-qr-code"));
-        fixtureOtpSecret = mfaHtml.match(/name="totpSecret"\s+value="([^"]+)"/)?.[1];
-        assert.ok(fixtureOtpSecret, "Enrollment must provide a private fixture seed");
+        fixtureOtpSecret = mfaHtml.match(
+            /name="totpSecret"\s+value="([^"]+)"/,
+        )?.[1];
+        assert.ok(
+            fixtureOtpSecret,
+            "Enrollment must provide a private fixture seed",
+        );
 
-        const wrong = ((Number(fixtureCode()) + 1) % 1000000).toString().padStart(6, "0");
+        const wrong = ((Number(fixtureCode()) + 1) % 1000000)
+            .toString()
+            .padStart(6, "0");
         const rejected = await submitOtp(mfaHtml, wrong, true);
 
-        assert.equal(rejected.status, 200, "An invalid enrollment code must be rejected");
+        assert.equal(
+            rejected.status,
+            200,
+            "An invalid enrollment code must be rejected",
+        );
 
         mfaHtml = await rejected.text();
         authenticated = await submitOtp(mfaHtml, fixtureCode(), true);
-        console.log("PASS branded Microsoft Authenticator enrollment requires a valid code");
+        console.log(
+            "PASS branded Microsoft Authenticator enrollment requires a valid code",
+        );
     } else {
-        const wrong = ((Number(fixtureCode()) + 1) % 1000000).toString().padStart(6, "0");
+        const wrong = ((Number(fixtureCode()) + 1) % 1000000)
+            .toString()
+            .padStart(6, "0");
         let rejected = await submitOtp(mfaHtml, wrong);
         assert.equal(rejected.status, 200, "An incorrect OTP must be rejected");
         mfaHtml = await rejected.text();
@@ -224,33 +377,71 @@ async function signIn(returnTo = "/account") {
         assert.equal(rejected.status, 200, "An expired OTP must be rejected");
 
         mfaHtml = await rejected.text();
-        const stillAnonymous = await browser(new URL("/api/auth/session", origin), appCookies);
+        const stillAnonymous = await browser(
+            new URL("/api/auth/session", origin),
+            appCookies,
+        );
         assert.equal((await stillAnonymous.json()).authenticated, false);
         await new Promise((resolve) => setTimeout(resolve, 1300));
 
         // A code already consumed at enrollment must not be reused at a second login.
-        const wait = lastOtpStep === Math.floor(Date.now() / 30000) ? 30000 - (Date.now() % 30000) + 200 : 0;
+        const wait =
+            lastOtpStep === Math.floor(Date.now() / 30000)
+                ? 30000 - (Date.now() % 30000) + 200
+                : 0;
         if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
         authenticated = await submitOtp(mfaHtml, fixtureCode());
-        console.log("PASS password-only, incorrect and expired OTP cannot create an Aviate session");
+        console.log(
+            "PASS password-only, incorrect and expired OTP cannot create an Aviate session",
+        );
     }
 
     lastOtpStep = Math.floor(Date.now() / 30000);
-    assert.ok([302, 303].includes(authenticated.status), "Valid MFA must complete authentication");
+    assert.ok(
+        [302, 303].includes(authenticated.status),
+        "Valid MFA must complete authentication",
+    );
     const callback = new URL(authenticated.headers.get("location"));
     assert.equal(callback.origin, origin.origin);
     assert.equal(callback.pathname, "/api/auth/callback");
     const result = await browser(callback, appCookies);
 
     assert.equal(result.status, 303);
-    assert.equal(new URL(result.headers.get("location")).pathname, returnTo, "The callback must accept the signed identity");
+    assert.equal(
+        new URL(result.headers.get("location")).pathname,
+        returnTo,
+        "The callback must accept the signed identity",
+    );
 
-    const context = await browser(new URL("/api/auth/session", origin), appCookies );
-    assert.equal((await context.json()).authenticated, true, "The server session must be active");
+    const context = await browser(
+        new URL("/api/auth/session", origin),
+        appCookies,
+    );
+    assert.equal(
+        (await context.json()).authenticated,
+        true,
+        "The server session must be active",
+    );
 }
 try {
-    const bootstrap = await fetch(provider + "/realms/master/protocol/openid-connect/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "password", client_id: "admin-cli", username: docker.KEYCLOAK_ADMIN_USERNAME, password: docker.KEYCLOAK_ADMIN_PASSWORD }) });
-    assert.equal(bootstrap.status, 200, "Local bootstrap administration must be available");
+    const bootstrap = await fetch(
+        provider + "/realms/master/protocol/openid-connect/token",
+        {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+                grant_type: "password",
+                client_id: "admin-cli",
+                username: docker.KEYCLOAK_ADMIN_USERNAME,
+                password: docker.KEYCLOAK_ADMIN_PASSWORD,
+            }),
+        },
+    );
+    assert.equal(
+        bootstrap.status,
+        200,
+        "Local bootstrap administration must be available",
+    );
     adminToken = (await bootstrap.json()).access_token;
 
     const created = await admin("/users", {
@@ -269,27 +460,63 @@ try {
         }),
     });
 
-    assert.equal(created.status, 201, "Create only the temporary local identity fixture");
+    assert.equal(
+        created.status,
+        201,
+        "Create only the temporary local identity fixture",
+    );
     const location = new URL(created.headers.get("location"));
     assert.equal(location.origin, provider);
     fixtureId = location.pathname.split("/").at(-1);
     assert.match(fixtureId, /^[a-f0-9-]{36}$/i);
-    const clients = await admin("/clients?clientId=" + encodeURIComponent(env.KEYCLOAK_CLIENT_ID));
-    const client = (await clients.json()).find((item) => item.clientId === env.KEYCLOAK_CLIENT_ID);
+    const clients = await admin(
+        "/clients?clientId=" + encodeURIComponent(env.KEYCLOAK_CLIENT_ID),
+    );
+    const client = (await clients.json()).find(
+        (item) => item.clientId === env.KEYCLOAK_CLIENT_ID,
+    );
     assert.ok(client);
-    assert.ok(client.attributes["backchannel.logout.url"], "Configure back-channel logout on the imported client");
+    assert.ok(
+        client.attributes["backchannel.logout.url"],
+        "Configure back-channel logout on the imported client",
+    );
     const role = await admin("/clients/" + client.id + "/roles/buyer");
     assert.equal(role.status, 200);
-    const mapped = await admin("/users/" + fixtureId + "/role-mappings/clients/" + client.id, { method: "POST", body: JSON.stringify([await role.json()]) });
+    const mapped = await admin(
+        "/users/" + fixtureId + "/role-mappings/clients/" + client.id,
+        { method: "POST", body: JSON.stringify([await role.json()]) },
+    );
     assert.equal(mapped.status, 204);
     await startApplicationIfNeeded();
-    const warmup = await fetch(new URL("/api/auth/backchannel-logout", origin), { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "logout_token=unapproved" });
-    assert.equal(warmup.status, 400, "The logout endpoint must be ready and reject unsigned requests");
+    const warmup = await fetch(
+        new URL("/api/auth/backchannel-logout", origin),
+        {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: "logout_token=unapproved",
+        },
+    );
+    assert.equal(
+        warmup.status,
+        400,
+        "The logout endpoint must be ready and reject unsigned requests",
+    );
     await signIn();
-    const stored = await pool.query("SELECT s.token_hash,s.roles FROM auth_sessions s JOIN app_users u ON u.id=s.user_id WHERE u.issuer=$1 AND u.subject=$2", [issuer.href.replace(/\/$/, ""), fixtureId]);
+    const stored = await pool.query(
+        "SELECT s.token_hash,s.roles FROM auth_sessions s JOIN app_users u ON u.id=s.user_id WHERE u.issuer=$1 AND u.subject=$2",
+        [issuer.href.replace(/\/$/, ""), fixtureId],
+    );
     assert.equal(stored.rowCount, 1);
-    assert.equal(stored.rows[0].token_hash, createHash("sha256").update(appCookies.get("aviate-session")).digest("hex"));
-    assert.ok(stored.rows[0].roles.includes("buyer"), "The real provider must map application roles");
+    assert.equal(
+        stored.rows[0].token_hash,
+        createHash("sha256")
+            .update(appCookies.get("aviate-session"))
+            .digest("hex"),
+    );
+    assert.ok(
+        stored.rows[0].roles.includes("buyer"),
+        "The real provider must map application roles",
+    );
 
     const memberships = await pool.query(
         "SELECT m.user_id FROM organization_memberships m JOIN app_users u ON u.id=m.user_id WHERE u.issuer=$1 AND u.subject=$2",
@@ -297,23 +524,117 @@ try {
     );
 
     assert.equal(memberships.rowCount, 0);
-    console.log("PASS real Keycloak sign-in, Aviate theme/logo, role mapping and durable server session");
+    console.log(
+        "PASS real Keycloak sign-in, Aviate theme/logo, role mapping and durable server session",
+    );
 
     for (const route of ["/admin", "/admin/organizations"]) {
         const denied = await browser(new URL(route, origin), appCookies);
         assert.equal(denied.status, 200);
         const deniedHtml = await denied.text();
-        assert.ok(deniedHtml.includes(route === "/admin" ? "Staff access required" : "Organization access required"));
-        assert.ok(!deniedHtml.includes("Connected organizations and their current membership counts."));
+        assert.ok(
+            deniedHtml.includes(
+                route === "/admin"
+                    ? "Staff access required"
+                    : "Organization access required",
+            ),
+        );
+        assert.ok(
+            !deniedHtml.includes(
+                "Connected organizations and their current membership counts.",
+            ),
+        );
     }
 
-    console.log("PASS buyer cannot open staff workspace or organization directory");
-    const loggedOut = await admin("/users/" + fixtureId + "/logout", { method: "POST" });
+    console.log(
+        "PASS buyer cannot open staff workspace or organization directory",
+    );
+    async function cartRequest(input, requestOrigin = origin.origin) {
+        return browser(new URL("/api/cart", origin), appCookies, {
+            method: "POST",
+            headers: {
+                origin: requestOrigin,
+                "content-type": "application/json",
+            },
+            body: JSON.stringify(input),
+        });
+    }
+    const firstCartResponse = await browser(
+        new URL("/api/cart", origin),
+        appCookies,
+    );
+    assert.equal(firstCartResponse.status, 200);
+    assert.equal(firstCartResponse.headers.get("cache-control"), "no-store");
+    let fixtureCart = await firstCartResponse.json();
+    assert.equal(
+        fixtureCart.mode,
+        "demo",
+        "Durable cart test uses only the local demo catalog",
+    );
+    assert.deepEqual(fixtureCart.items, []);
+    const cartReplace = {
+        action: "replace",
+        ownerId: fixtureCart.ownerId,
+        catalogMode: fixtureCart.mode,
+        revision: fixtureCart.revision,
+        items: [{ id: "safety-glasses", quantity: 2 }],
+    };
+    assert.equal(
+        (await cartRequest(cartReplace, "https://unapproved.invalid")).status,
+        403,
+    );
+    assert.equal(
+        (await cartRequest({ ...cartReplace, ownerId: randomUUID() })).status,
+        403,
+    );
+    const savedCartResponse = await cartRequest(cartReplace);
+    assert.equal(savedCartResponse.status, 200);
+    fixtureCart = await savedCartResponse.json();
+    assert.equal(fixtureCart.subtotalCents, 2490);
+    assert.equal(
+        (await cartRequest(cartReplace)).status,
+        409,
+        "Stale tab must not overwrite a newer cart",
+    );
+    const guestMerge = {
+        action: "merge",
+        ownerId: fixtureCart.ownerId,
+        catalogMode: "demo",
+        mergeId: randomUUID(),
+        items: [{ id: "safety-glasses", quantity: 5 }],
+    };
+    const mergedResponse = await cartRequest(guestMerge);
+    assert.equal(mergedResponse.status, 200);
+    fixtureCart = await mergedResponse.json();
+    assert.equal(fixtureCart.items[0].quantity, 5);
+    const reducedResponse = await cartRequest({
+        ...cartReplace,
+        revision: fixtureCart.revision,
+        items: [{ id: "safety-glasses", quantity: 1 }],
+    });
+    assert.equal(reducedResponse.status, 200);
+    fixtureCart = await reducedResponse.json();
+    const repeatedMerge = await cartRequest(guestMerge);
+    assert.equal(repeatedMerge.status, 200);
+    assert.equal(
+        (await repeatedMerge.json()).items[0].quantity,
+        1,
+        "Merge replay must not restore an older quantity",
+    );
+    console.log(
+        "PASS durable cart save, server prices, owner binding, stale-tab rejection and retry-safe guest merge",
+    );
+    const loggedOut = await admin("/users/" + fixtureId + "/logout", {
+        method: "POST",
+    });
     assert.equal(loggedOut.status, 204);
     let revoked = false;
 
     for (let attempt = 0; attempt < 30; attempt++) {
-        const response = await browser(new URL("/api/auth/session", origin), appCookies);
+        const response = await browser(
+            new URL("/api/auth/session", origin),
+            appCookies,
+        );
 
         if (!(await response.json()).authenticated) {
             revoked = true;
@@ -324,21 +645,46 @@ try {
     }
 
     assert.ok(revoked, "Provider-initiated logout must revoke the app session");
-    console.log("PASS real Keycloak back-channel logout revokes the Aviate session");
+    console.log(
+        "PASS real Keycloak back-channel logout revokes the Aviate session",
+    );
     const supportRole = await admin("/clients/" + client.id + "/roles/support");
     assert.equal(supportRole.status, 200);
-    const supportMapping = await admin("/users/" + fixtureId + "/role-mappings/clients/" + client.id, { method: "POST", body: JSON.stringify([await supportRole.json()]) });
+    const supportMapping = await admin(
+        "/users/" + fixtureId + "/role-mappings/clients/" + client.id,
+        { method: "POST", body: JSON.stringify([await supportRole.json()]) },
+    );
     assert.equal(supportMapping.status, 204);
     providerCookies.clear();
     await signIn();
+    const restoredCartResponse = await browser(
+        new URL("/api/cart", origin),
+        appCookies,
+    );
+    assert.equal(restoredCartResponse.status, 200);
+    const restoredCart = await restoredCartResponse.json();
+    assert.equal(restoredCart.ownerId, fixtureCart.ownerId);
+    assert.equal(restoredCart.items[0].quantity, 1);
+    console.log(
+        "PASS saved cart survives provider logout and a fresh MFA session",
+    );
     const workspace = await browser(new URL("/admin", origin), appCookies);
     assert.equal(workspace.status, 200);
     assert.ok((await workspace.text()).includes("View organizations"));
 
-    const directory = await browser(new URL("/admin/organizations", origin), appCookies);
+    const directory = await browser(
+        new URL("/admin/organizations", origin),
+        appCookies,
+    );
     assert.equal(directory.status, 200);
-    assert.ok((await directory.text()).includes("Connected organizations and their current membership counts."));
-    console.log("PASS Keycloak support role opens staff workspace and database-backed organization directory");
+    assert.ok(
+        (await directory.text()).includes(
+            "Connected organizations and their current membership counts.",
+        ),
+    );
+    console.log(
+        "PASS Keycloak support role opens staff workspace and database-backed organization directory",
+    );
 
     const organizationInput = {
         action: "create",
@@ -363,18 +709,55 @@ try {
         );
     }
 
-    assert.equal((await organizationRequest(organizationInput)).status, 403, "Support cannot change organization accounts");
-    const platformRole = await admin("/clients/" + client.id + "/roles/platform-admin");
+    assert.equal(
+        (await organizationRequest(organizationInput)).status,
+        403,
+        "Support cannot change organization accounts",
+    );
+    const platformRole = await admin(
+        "/clients/" + client.id + "/roles/platform-admin",
+    );
     assert.equal(platformRole.status, 200);
-    assert.equal((await admin("/users/" + fixtureId + "/role-mappings/clients/" + client.id, { method: "POST", body: JSON.stringify([await platformRole.json()]) })).status, 204);
-    assert.equal((await admin("/users/" + fixtureId + "/logout", { method: "POST" })).status, 204);
+    assert.equal(
+        (
+            await admin(
+                "/users/" + fixtureId + "/role-mappings/clients/" + client.id,
+                {
+                    method: "POST",
+                    body: JSON.stringify([await platformRole.json()]),
+                },
+            )
+        ).status,
+        204,
+    );
+    assert.equal(
+        (await admin("/users/" + fixtureId + "/logout", { method: "POST" }))
+            .status,
+        204,
+    );
     providerCookies.clear();
     await signIn();
-    assert.equal((await organizationRequest(organizationInput, "https://unapproved.invalid")).status, 403);
+    assert.equal(
+        (
+            await organizationRequest(
+                organizationInput,
+                "https://unapproved.invalid",
+            )
+        ).status,
+        403,
+    );
     const createdOrganization = await organizationRequest(organizationInput);
-    assert.equal(createdOrganization.status, 200, "Platform admin can create organization");
+    assert.equal(
+        createdOrganization.status,
+        200,
+        "Platform admin can create organization",
+    );
     fixtureOrganizationCreated = true;
-    assert.equal((await organizationRequest(organizationInput)).status, 200, "Retry must not create a duplicate");
+    assert.equal(
+        (await organizationRequest(organizationInput)).status,
+        200,
+        "Retry must not create a duplicate",
+    );
 
     const membership = {
         organizationId: fixtureOrganizationId,
@@ -382,23 +765,56 @@ try {
         role: "buyer",
     };
 
-    assert.equal((await organizationRequest({ ...membership, action: "grant" })).status, 200);
-    assert.equal((await organizationRequest({ ...membership, action: "revoke", role: "organization-admin" })).status, 409, "Last administrator must remain");
-    assert.equal((await organizationRequest({ ...membership, action: "revoke" })).status, 200);
+    assert.equal(
+        (await organizationRequest({ ...membership, action: "grant" })).status,
+        200,
+    );
+    assert.equal(
+        (
+            await organizationRequest({
+                ...membership,
+                action: "revoke",
+                role: "organization-admin",
+            })
+        ).status,
+        409,
+        "Last administrator must remain",
+    );
+    assert.equal(
+        (await organizationRequest({ ...membership, action: "revoke" })).status,
+        200,
+    );
 
-    const managed = await browser(new URL("/admin/organizations/" + fixtureOrganizationId, origin), appCookies);
+    const managed = await browser(
+        new URL("/admin/organizations/" + fixtureOrganizationId, origin),
+        appCookies,
+    );
     assert.equal(managed.status, 200);
     assert.ok((await managed.text()).includes("Recent changes"));
 
-    const personal = await browser(new URL("/account/organizations/" + fixtureOrganizationId, origin), appCookies);
+    const personal = await browser(
+        new URL("/account/organizations/" + fixtureOrganizationId, origin),
+        appCookies,
+    );
     assert.equal(personal.status, 200);
-    assert.ok((await personal.text()).includes("Integration check " + fixtureTag));
+    assert.ok(
+        (await personal.text()).includes("Integration check " + fixtureTag),
+    );
 
-    const audits = await pool.query("SELECT action FROM organization_audit_events WHERE organization_id=$1", [fixtureOrganizationId]);
+    const audits = await pool.query(
+        "SELECT action FROM organization_audit_events WHERE organization_id=$1",
+        [fixtureOrganizationId],
+    );
     assert.equal(audits.rowCount, 3);
-    console.log("PASS MFA-authenticated platform admin can create organizations and manage audited roles; support, foreign origins and last-admin removal are blocked");
+    console.log(
+        "PASS MFA-authenticated platform admin can create organizations and manage audited roles; support, foreign origins and last-admin removal are blocked",
+    );
 
-    async function invitationRequest(path, input, requestOrigin = origin.origin) {
+    async function invitationRequest(
+        path,
+        input,
+        requestOrigin = origin.origin,
+    ) {
         return browser(new URL(path, origin), appCookies, {
             method: "POST",
             headers: {
@@ -416,8 +832,20 @@ try {
         role: "approver",
     };
 
-    assert.equal((await invitationRequest("/api/admin/invitations", invitationDraft, "https://unapproved.invalid")).status, 403);
-    const generated = await invitationRequest("/api/admin/invitations", invitationDraft);
+    assert.equal(
+        (
+            await invitationRequest(
+                "/api/admin/invitations",
+                invitationDraft,
+                "https://unapproved.invalid",
+            )
+        ).status,
+        403,
+    );
+    const generated = await invitationRequest(
+        "/api/admin/invitations",
+        invitationDraft,
+    );
     assert.equal(generated.status, 200);
     const invitation = await generated.json();
     const invitationUrl = new URL(invitation.url);
@@ -430,57 +858,170 @@ try {
         [invitation.id],
     );
 
-    assert.ok(storedInvitation.rows[0].token_hash === createHash("sha256").update(privateToken).digest("hex"), "Only a hash of the invitation token is stored");
-    const remembered = await invitationRequest("/api/invitations", { action: "remember", token: privateToken });
+    assert.ok(
+        storedInvitation.rows[0].token_hash ===
+            createHash("sha256").update(privateToken).digest("hex"),
+        "Only a hash of the invitation token is stored",
+    );
+    const remembered = await invitationRequest("/api/invitations", {
+        action: "remember",
+        token: privateToken,
+    });
     assert.equal(remembered.status, 200);
-    assert.ok(remembered.headers.getSetCookie().some((value) => value.includes("HttpOnly") && value.includes("Path=/api/invitations")));
+    assert.ok(
+        remembered.headers
+            .getSetCookie()
+            .some(
+                (value) =>
+                    value.includes("HttpOnly") &&
+                    value.includes("Path=/api/invitations"),
+            ),
+    );
 
     // Verify the pending invitation survives a complete password + MFA sign-in.
-    assert.equal((await admin("/users/" + fixtureId + "/logout", { method: "POST" })).status, 204);
+    assert.equal(
+        (await admin("/users/" + fixtureId + "/logout", { method: "POST" }))
+            .status,
+        204,
+    );
     providerCookies.clear();
     await signIn("/invite");
-    const accepted = await invitationRequest("/api/invitations", { action: "accept" });
+    const accepted = await invitationRequest("/api/invitations", {
+        action: "accept",
+    });
     assert.equal(accepted.status, 200);
     assert.equal((await accepted.json()).organizationId, fixtureOrganizationId);
-    assert.equal((await pool.query("SELECT user_id FROM organization_memberships WHERE organization_id=$1 AND role='approver'", [fixtureOrganizationId] )).rowCount, 1);
-    await invitationRequest("/api/invitations", { action: "remember", token: privateToken });
-    const replay = await invitationRequest("/api/invitations", { action: "accept" });
+    assert.equal(
+        (
+            await pool.query(
+                "SELECT user_id FROM organization_memberships WHERE organization_id=$1 AND role='approver'",
+                [fixtureOrganizationId],
+            )
+        ).rowCount,
+        1,
+    );
+    await invitationRequest("/api/invitations", {
+        action: "remember",
+        token: privateToken,
+    });
+    const replay = await invitationRequest("/api/invitations", {
+        action: "accept",
+    });
     assert.equal(replay.status, 200);
     assert.equal((await replay.json()).alreadyAccepted, true);
-    const revokedResponse = await invitationRequest("/api/admin/invitations", { ...invitationDraft, role: "buyer" });
+    const revokedResponse = await invitationRequest("/api/admin/invitations", {
+        ...invitationDraft,
+        role: "buyer",
+    });
     assert.equal(revokedResponse.status, 200);
     const revokedInvitation = await revokedResponse.json();
-    assert.equal((await invitationRequest("/api/admin/invitations", { action: "revoke", organizationId: fixtureOrganizationId, id: revokedInvitation.id })).status, 200);
-    await invitationRequest("/api/invitations", { action: "remember", token: new URL(revokedInvitation.url).hash.slice(1) });
-    assert.equal((await invitationRequest("/api/invitations", { action: "accept" })).status, 409);
+    assert.equal(
+        (
+            await invitationRequest("/api/admin/invitations", {
+                action: "revoke",
+                organizationId: fixtureOrganizationId,
+                id: revokedInvitation.id,
+            })
+        ).status,
+        200,
+    );
+    await invitationRequest("/api/invitations", {
+        action: "remember",
+        token: new URL(revokedInvitation.url).hash.slice(1),
+    });
+    assert.equal(
+        (await invitationRequest("/api/invitations", { action: "accept" }))
+            .status,
+        409,
+    );
 
-    console.log("PASS invitation hash storage, private handoff through MFA sign-in, verified acceptance, replay and revocation with real PostgreSQL");
+    console.log(
+        "PASS invitation hash storage, private handoff through MFA sign-in, verified acceptance, replay and revocation with real PostgreSQL",
+    );
 
-    const directMappings = await admin("/users/" + fixtureId + "/role-mappings/clients/" + client.id);
+    const directMappings = await admin(
+        "/users/" + fixtureId + "/role-mappings/clients/" + client.id,
+    );
     assert.equal(directMappings.status, 200);
-    const staffMappings = (await directMappings.json()).filter((role) => ["platform-admin", "support"].includes(role.name));
-    assert.equal((await admin("/users/" + fixtureId + "/role-mappings/clients/" + client.id, { method: "DELETE", body: JSON.stringify(staffMappings) })).status, 204);
-    assert.equal((await admin("/users/" + fixtureId + "/logout", { method: "POST" })).status, 204);
+    const staffMappings = (await directMappings.json()).filter((role) =>
+        ["platform-admin", "support"].includes(role.name),
+    );
+    assert.equal(
+        (
+            await admin(
+                "/users/" + fixtureId + "/role-mappings/clients/" + client.id,
+                { method: "DELETE", body: JSON.stringify(staffMappings) },
+            )
+        ).status,
+        204,
+    );
+    assert.equal(
+        (await admin("/users/" + fixtureId + "/logout", { method: "POST" }))
+            .status,
+        204,
+    );
     providerCookies.clear();
     await signIn();
     const noStaff = await browser(new URL("/admin", origin), appCookies);
     assert.equal(noStaff.status, 200);
     assert.ok((await noStaff.text()).includes("Staff access required"));
-    assert.equal((await organizationRequest({ ...membership, action: "grant" })).status, 403, "Delegation does not open staff APIs");
-    const scopedGrant = await invitationRequest("/api/organizations/memberships", { ...membership, action: "grant" });
+    assert.equal(
+        (await organizationRequest({ ...membership, action: "grant" })).status,
+        403,
+        "Delegation does not open staff APIs",
+    );
+    const scopedGrant = await invitationRequest(
+        "/api/organizations/memberships",
+        { ...membership, action: "grant" },
+    );
     assert.equal(scopedGrant.status, 200);
-    assert.equal((await invitationRequest("/api/organizations/memberships", { ...membership, action: "grant", role: "organization-admin" })).status, 403);
-    assert.equal((await invitationRequest("/api/organizations/memberships", { ...membership, action: "grant", organizationId: randomUUID() })).status, 403);
-    const customerManagement = await browser(new URL("/account/organizations/" + fixtureOrganizationId, origin), appCookies);
+    assert.equal(
+        (
+            await invitationRequest("/api/organizations/memberships", {
+                ...membership,
+                action: "grant",
+                role: "organization-admin",
+            })
+        ).status,
+        403,
+    );
+    assert.equal(
+        (
+            await invitationRequest("/api/organizations/memberships", {
+                ...membership,
+                action: "grant",
+                organizationId: randomUUID(),
+            })
+        ).status,
+        403,
+    );
+    const customerManagement = await browser(
+        new URL("/account/organizations/" + fixtureOrganizationId, origin),
+        appCookies,
+    );
     const customerHtml = await customerManagement.text();
     assert.equal(customerManagement.status, 200);
     assert.ok(customerHtml.includes("Manage purchasing roles"));
     assert.ok(!customerHtml.includes('value="organization-admin"'));
-    assert.equal((await invitationRequest("/api/organizations/invitations", { ...invitationDraft, role: "organization-admin" })).status, 403);
-    const delegatedResponse = await invitationRequest("/api/organizations/invitations", { ...invitationDraft, role: "buyer" });
+    assert.equal(
+        (
+            await invitationRequest("/api/organizations/invitations", {
+                ...invitationDraft,
+                role: "organization-admin",
+            })
+        ).status,
+        403,
+    );
+    const delegatedResponse = await invitationRequest(
+        "/api/organizations/invitations",
+        { ...invitationDraft, role: "buyer" },
+    );
     assert.equal(delegatedResponse.status, 200);
     const delegatedInvite = await delegatedResponse.json();
-    const delegatedStored = await pool.query("SELECT delegated FROM organization_invitations WHERE id=$1", [delegatedInvite.id]);
+    const delegatedStored = await pool.query(
+        "SELECT delegated FROM organization_invitations WHERE id=$1",
+        [delegatedInvite.id],
+    );
     assert.equal(delegatedStored.rows[0].delegated, true);
 
     // Remove only this disposable fixture's authority to verify live-session checks.
@@ -489,55 +1030,136 @@ try {
         [fixtureOrganizationId, issuer.href.replace(/\/$/, ""), fixtureId],
     );
 
-    assert.equal((await invitationRequest("/api/organizations/memberships", { ...membership, action: "grant" })).status, 403);
-    await invitationRequest("/api/invitations", { action: "remember", token: new URL(delegatedInvite.url).hash.slice(1) });
-    assert.equal((await invitationRequest("/api/invitations", { action: "accept" })).status, 409);
+    assert.equal(
+        (
+            await invitationRequest("/api/organizations/memberships", {
+                ...membership,
+                action: "grant",
+            })
+        ).status,
+        403,
+    );
+    await invitationRequest("/api/invitations", {
+        action: "remember",
+        token: new URL(delegatedInvite.url).hash.slice(1),
+    });
+    assert.equal(
+        (await invitationRequest("/api/invitations", { action: "accept" }))
+            .status,
+        409,
+    );
 
-    console.log("PASS delegated MFA user can manage buyer/approver access only in their own organization; staff APIs, administrator grants, cross-organization access and stale authority are blocked");
+    console.log(
+        "PASS delegated MFA user can manage buyer/approver access only in their own organization; staff APIs, administrator grants, cross-organization access and stale authority are blocked",
+    );
 
-    const end = await browser(new URL("/api/auth/logout", origin), appCookies, { method: "POST", headers: { origin: origin.origin } });
+    const end = await browser(new URL("/api/auth/logout", origin), appCookies, {
+        method: "POST",
+        headers: { origin: origin.origin },
+    });
     assert.equal(end.status, 303);
     const logoutUrl = new URL(end.headers.get("location"));
     assert.equal(logoutUrl.origin, provider);
     assert.ok(logoutUrl.pathname.endsWith("/protocol/openid-connect/logout"));
-    const context = await browser(new URL("/api/auth/session", origin), appCookies);
+    const context = await browser(
+        new URL("/api/auth/session", origin),
+        appCookies,
+    );
     assert.equal((await context.json()).authenticated, false);
 
-    console.log("PASS app-initiated logout clears the local session and redirects to provider logout");
+    console.log(
+        "PASS app-initiated logout clears the local session and redirects to provider logout",
+    );
 } finally {
     try {
         if (fixtureId && adminToken) {
             const existing = await admin("/users/" + fixtureId);
-            assert.equal(existing.status, 200, "Temporary identity must remain accessible for guarded cleanup");
+            assert.equal(
+                existing.status,
+                200,
+                "Temporary identity must remain accessible for guarded cleanup",
+            );
 
             if (existing.ok) {
                 const record = await existing.json();
-                assert.equal(record.username, username, "Only delete the fixture created by this run");
+                assert.equal(
+                    record.username,
+                    username,
+                    "Only delete the fixture created by this run",
+                );
                 assert.equal(record.email, username + "@example.invalid");
 
                 if (record.attributes?.aviate_test_fixture) {
-                    assert.equal(record.attributes.aviate_test_fixture[0], fixtureTag);
+                    assert.equal(
+                        record.attributes.aviate_test_fixture[0],
+                        fixtureTag,
+                    );
                 }
 
-                const removed = await admin("/users/" + fixtureId, { method: "DELETE" });
+                const removed = await admin("/users/" + fixtureId, {
+                    method: "DELETE",
+                });
                 assert.equal(removed.status, 204);
 
                 if (fixtureOrganizationCreated) {
-                    const owned = await pool.query("SELECT name FROM organizations WHERE id=$1", [fixtureOrganizationId]);
+                    const owned = await pool.query(
+                        "SELECT name FROM organizations WHERE id=$1",
+                        [fixtureOrganizationId],
+                    );
 
-                    assert.equal(owned.rows[0]?.name, "Integration check " + fixtureTag, "Clean up only this run's organization");
+                    assert.equal(
+                        owned.rows[0]?.name,
+                        "Integration check " + fixtureTag,
+                        "Clean up only this run's organization",
+                    );
 
-                    await pool.query("DELETE FROM organization_invitation_events WHERE invitation_id IN (SELECT id FROM organization_invitations WHERE organization_id=$1)", [fixtureOrganizationId]);
-                    await pool.query("DELETE FROM organization_invitations WHERE organization_id=$1", [fixtureOrganizationId]);
-                    await pool.query("DELETE FROM organization_audit_events WHERE organization_id=$1", [fixtureOrganizationId]);
-                    await pool.query("DELETE FROM organization_memberships WHERE organization_id=$1", [fixtureOrganizationId]);
-                    await pool.query("DELETE FROM organizations WHERE id=$1", [ fixtureOrganizationId ]);
+                    await pool.query(
+                        "DELETE FROM organization_invitation_events WHERE invitation_id IN (SELECT id FROM organization_invitations WHERE organization_id=$1)",
+                        [fixtureOrganizationId],
+                    );
+                    await pool.query(
+                        "DELETE FROM organization_invitations WHERE organization_id=$1",
+                        [fixtureOrganizationId],
+                    );
+                    await pool.query(
+                        "DELETE FROM organization_audit_events WHERE organization_id=$1",
+                        [fixtureOrganizationId],
+                    );
+                    await pool.query(
+                        "DELETE FROM organization_memberships WHERE organization_id=$1",
+                        [fixtureOrganizationId],
+                    );
+                    await pool.query("DELETE FROM organizations WHERE id=$1", [
+                        fixtureOrganizationId,
+                    ]);
                 }
 
-                await pool.query("DELETE FROM organization_memberships WHERE user_id IN (SELECT id FROM app_users WHERE issuer=$1 AND subject=$2)", [issuer.href.replace(/\/$/, ""), fixtureId]);
-                await pool.query("DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM app_users WHERE issuer=$1 AND subject=$2)", [issuer.href.replace(/\/$/, ""), fixtureId]);
-                await pool.query("DELETE FROM app_users WHERE issuer=$1 AND subject=$2", [issuer.href.replace(/\/$/, ""), fixtureId]);
-                console.log("Removed temporary provider and application test identities");
+                await pool.query(
+                    "DELETE FROM organization_memberships WHERE user_id IN (SELECT id FROM app_users WHERE issuer=$1 AND subject=$2)",
+                    [issuer.href.replace(/\/$/, ""), fixtureId],
+                );
+                await pool.query(
+                    "DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM app_users WHERE issuer=$1 AND subject=$2)",
+                    [issuer.href.replace(/\/$/, ""), fixtureId],
+                );
+                for (const table of [
+                    "account_cart_merges",
+                    "account_cart_items",
+                    "account_carts",
+                ])
+                    await pool.query(
+                        "DELETE FROM " +
+                            table +
+                            " WHERE user_id IN (SELECT id FROM app_users WHERE issuer=$1 AND subject=$2)",
+                        [issuer.href.replace(/\/$/, ""), fixtureId],
+                    );
+                await pool.query(
+                    "DELETE FROM app_users WHERE issuer=$1 AND subject=$2",
+                    [issuer.href.replace(/\/$/, ""), fixtureId],
+                );
+                console.log(
+                    "Removed temporary provider and application test identities",
+                );
             }
         }
     } finally {

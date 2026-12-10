@@ -29,8 +29,7 @@ import ProductArt from "./product-art";
 import ThemeToggle from "./theme-toggle";
 import SupplierBrand from "./supplier-brand";
 import AccountLink from "./account-link";
-
-type CartLine = { id: string; quantity: number };
+import useShoppingCart from "./use-shopping-cart";
 
 export default function Storefront({
     products,
@@ -43,8 +42,18 @@ export default function Storefront({
     const [category, setCategory] = useState("All essentials");
     const [supplier, setSupplier] = useState("All suppliers");
     const [sort, setSort] = useState("featured");
-    const [cart, setCart] = useState<CartLine[]>([]);
-    const [ready, setReady] = useState(false);
+    const {
+        cart,
+        setCart,
+        ready,
+        punchout,
+        account,
+        saving: cartSaving,
+        error: cartError,
+        pendingGuest,
+        mergeGuest,
+        discardGuest,
+    } = useShoppingCart(products);
     const [cartOpen, setCartOpen] = useState(false);
     const [selected, setSelected] = useState<Product | null>(null);
     const [checkout, setCheckout] = useState(false);
@@ -52,70 +61,8 @@ export default function Storefront({
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [menu, setMenu] = useState(false);
-    const [punchout, setPunchout] = useState<{ buyer: string } | null>(null);
     const drawer = useRef<HTMLDialogElement>(null);
     const detail = useRef<HTMLDialogElement>(null);
-    const [cartStorageKey, setCartStorageKey] = useState(
-        "aviate-supply-cart-v1",
-    );
-
-    useEffect(() => {
-        let cancelled = false;
-
-        async function restore() {
-            let key = "aviate-supply-cart-v1";
-
-            try {
-                const response = await fetch("/api/punchout/session");
-                if (!response.ok) throw new Error("Session check failed");
-
-                const session = await response.json();
-                if (session?.buyer) {
-                    if (cancelled) return;
-                    setPunchout(session);
-                    key = `aviate-supply-punchout-${session.cartNamespace}`;
-                }
-
-                if (cancelled) return;
-                setCartStorageKey(key);
-
-                try {
-                    const saved = JSON.parse(localStorage.getItem(key) || "[]");
-                    if (Array.isArray(saved))
-                        setCart(
-                            saved
-                                .filter(
-                                    (l) =>
-                                        products.some((p) => p.id === l.id) &&
-                                        Number.isInteger(l.quantity) &&
-                                        l.quantity > 0 &&
-                                        l.quantity <= 999,
-                                )
-                                .slice(0, 100),
-                        );
-                } catch {}
-                setReady(true);
-            } catch {
-                if (!cancelled)
-                    setError(
-                        "Unable to verify the shopping session. Refresh before checking out.",
-                    );
-            }
-        }
-
-        restore();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [products]);
-    useEffect(() => {
-        if (ready) {
-            try {
-                localStorage.setItem(cartStorageKey, JSON.stringify(cart));
-            } catch {}
-        }
-    }, [cart, ready, cartStorageKey]);
     useEffect(() => {
         if (cartOpen) drawer.current?.showModal();
         else drawer.current?.close();
@@ -144,17 +91,25 @@ export default function Storefront({
                     : 0,
         );
     const count = cart.reduce((s, l) => s + l.quantity, 0);
-    const subtotal = cart.reduce(
-        (s, l) =>
-            s +
-            Math.round(
-                (products.find((p) => p.id === l.id)?.price || 0) * 100,
-            ) *
-                l.quantity,
-        0,
-    );
+    const cartProducts = account?.products ?? products;
+    const subtotal = account
+        ? account.subtotalCents
+        : cart.some(
+                (line) => !products.some((product) => product.id === line.id),
+            )
+          ? null
+          : cart.reduce(
+                (s, l) =>
+                    s +
+                    Math.round(
+                        (products.find((p) => p.id === l.id)?.price || 0) * 100,
+                    ) *
+                        l.quantity,
+                0,
+            );
 
     function add(id: string) {
+        if (busy || cartSaving || !ready) return;
         setResult("");
         setError("");
         setCart((c) =>
@@ -177,6 +132,7 @@ export default function Storefront({
     }
 
     async function submit() {
+        if (busy || cartSaving || !ready || subtotal === null) return;
         setBusy(true);
         setError("");
 
@@ -206,10 +162,13 @@ export default function Storefront({
                 document.body.appendChild(form);
                 form.submit();
             } else {
+                if (!(await setCart([])))
+                    throw Error(
+                        "Demo validation completed, but your saved cart changed or could not be cleared. Review it and try again.",
+                    );
                 setResult(
                     `Demo checkout complete · ${data.reference}. ${money(data.subtotalCents)} in sample items. No payment was taken and no supplier order was placed.`,
                 );
-                setCart([]);
                 setCheckout(false);
             }
         } catch (e) {
@@ -700,6 +659,9 @@ export default function Storefront({
 
                                         <button
                                             className="add-button"
+                                            disabled={
+                                                busy || cartSaving || !ready
+                                            }
                                             onClick={() => add(p.id)}
                                             aria-label={`Add ${p.name} to cart`}
                                         >
@@ -864,6 +826,59 @@ export default function Storefront({
                     </p>
                 )}
 
+                <p className="cart-save-status" role="status">
+                    {!ready
+                        ? "Loading cart..."
+                        : cartSaving
+                          ? "Saving cart..."
+                          : account
+                            ? "Saved to your account"
+                            : punchout
+                              ? "Kept separate for your purchasing session"
+                              : "Guest cart in this browser"}
+                </p>
+                {(cartError || error) && (
+                    <p className="error" role="alert">
+                        {cartError || error}
+                        {!ready && (
+                            <button
+                                className="button navy"
+                                onClick={() => window.location.reload()}
+                            >
+                                Refresh cart
+                            </button>
+                        )}
+                    </p>
+                )}
+                {pendingGuest && (
+                    <section className="notice">
+                        <strong>
+                            You have {pendingGuest.items.length} guest-cart
+                            items in this browser.
+                        </strong>
+                        <p>
+                            Merge them into your account cart, keeping the
+                            higher quantity for matching items, or discard the
+                            guest items.
+                        </p>
+                        <div className="cart-merge-actions">
+                            <button
+                                className="button navy"
+                                disabled={busy || cartSaving || !ready}
+                                onClick={() => void mergeGuest()}
+                            >
+                                Merge guest cart
+                            </button>
+                            <button
+                                className="button navy"
+                                disabled={busy || cartSaving || !ready}
+                                onClick={discardGuest}
+                            >
+                                Discard guest items
+                            </button>
+                        </div>
+                    </section>
+                )}
                 {result && (
                     <p className="success" role="status">
                         {result}
@@ -887,7 +902,42 @@ export default function Storefront({
                         </div>
                     ) : (
                         cart.map((line) => {
-                            const p = products.find((p) => p.id === line.id)!;
+                            const p = cartProducts.find(
+                                (p) => p.id === line.id,
+                            );
+                            if (!p)
+                                return (
+                                    <div className="cart-line" key={line.id}>
+                                        <div className="cart-item-info">
+                                            <strong>Unavailable item</strong>
+                                            <p>
+                                                {line.id} / quantity{" "}
+                                                {line.quantity}
+                                            </p>
+                                            <p>
+                                                Remove this item before checking
+                                                out.
+                                            </p>
+                                            <button
+                                                className="button navy"
+                                                disabled={
+                                                    busy || cartSaving || !ready
+                                                }
+                                                onClick={() =>
+                                                    void setCart((items) =>
+                                                        items.filter(
+                                                            (item) =>
+                                                                item.id !==
+                                                                line.id,
+                                                        ),
+                                                    )
+                                                }
+                                            >
+                                                Remove unavailable item
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
 
                             return (
                                 <div className="cart-line" key={p.id}>
@@ -907,6 +957,9 @@ export default function Storefront({
 
                                         <div className="quantity">
                                             <button
+                                                disabled={
+                                                    busy || cartSaving || !ready
+                                                }
                                                 aria-label={`Decrease ${p.name} quantity`}
                                                 onClick={() =>
                                                     setCart((c) =>
@@ -934,6 +987,9 @@ export default function Storefront({
 
                                             <span>{line.quantity}</span>
                                             <button
+                                                disabled={
+                                                    busy || cartSaving || !ready
+                                                }
                                                 aria-label={`Increase ${p.name} quantity`}
                                                 onClick={() => add(p.id)}
                                             >
@@ -951,6 +1007,9 @@ export default function Storefront({
                                         </strong>
                                         <button
                                             className="icon-button"
+                                            disabled={
+                                                busy || cartSaving || !ready
+                                            }
                                             aria-label={`Remove ${p.name}`}
                                             onClick={() =>
                                                 setCart((c) =>
@@ -973,19 +1032,17 @@ export default function Storefront({
                     <div className="drawer-bottom">
                         <div className="subtotal">
                             <span>Subtotal</span>
-                            <strong>{money(subtotal)}</strong>
+                            <strong>
+                                {subtotal === null
+                                    ? "Review unavailable items"
+                                    : money(subtotal)}
+                            </strong>
                         </div>
 
                         <p>
                             USD · Tax and shipping are not calculated in this
                             preview.
                         </p>
-
-                        {error && (
-                            <p className="error" role="alert">
-                                {error}
-                            </p>
-                        )}
 
                         {checkout && (
                             <div className="notice">
@@ -1001,7 +1058,12 @@ export default function Storefront({
 
                         <button
                             className="button gold full"
-                            disabled={busy || !ready}
+                            disabled={
+                                busy ||
+                                cartSaving ||
+                                !ready ||
+                                subtotal === null
+                            }
                             onClick={() =>
                                 punchout || checkout
                                     ? submit()
@@ -1072,6 +1134,7 @@ export default function Storefront({
 
                             <button
                                 className="button gold full"
+                                disabled={busy || cartSaving || !ready}
                                 onClick={() => {
                                     add(selected.id);
                                     setSelected(null);

@@ -2454,3 +2454,20 @@ body,
     color: var(--ink);
     font: inherit;
 }
+
+.cart-save-status {
+    padding: 0 24px;
+    color: var(--muted);
+    font-size: 13px;
+}
+.cart-merge-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 14px;
+}
+.add-button:disabled,
+.quantity button:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}

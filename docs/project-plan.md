@@ -1,6 +1,6 @@
 # Aviate Supply delivery checklist
 
-Updated: December 9, 2026.
+Updated: December 10, 2026.
 
 ## Product direction
 
@@ -28,7 +28,7 @@ These checkmarks mean code/configuration exists; they do not establish productio
 - [x] Light/dark appearance preference with a persistent header control.
 - [x] Supplier logos in the storefront, filters, cart, product details and procurement page.
 - [x] Responsive illustrative catalog, product details, client-side search/filtering and sorting.
-- [x] Browser-persisted cart and server-priced demonstration checkout; no real payment/order capture.
+- [x] Browser-persisted guest cart and server-priced demonstration checkout; no real payment/order capture.
 - [x] PostgreSQL schema and checksum-protected append-only migration runner.
 - [x] Public catalog Redis caching code with database fallback.
 - [x] Docker/Compose configuration.
@@ -63,6 +63,10 @@ Platform administrators can now create private, seven-day organization invitatio
 ## Delegated administration checkpoint
 
 Organization administrators can now manage buyer/approver memberships and private invitations within their own live database membership scope. Staff access and administrator-role changes remain platform-only. Removing a delegated administrator also revokes their pending delegated invitations atomically. See [delegated-administration.md](delegated-administration.md). This advances ORG-02, ORG-10, ID-08 and ID-09; department/cost-center management, email delivery, staff lifecycle operations and full acceptance remain open.
+
+## Durable cart implementation checkpoint
+
+Signed-in personal carts now persist in PostgreSQL with owner/mode isolation, optimistic revisions and explicit, replay-safe guest-cart merging. The storefront shows save state and retains unavailable items for review; active punchout carts stay separate. See [durable-carts.md](durable-carts.md). This advances SHOP-08 and the cart portion of SHOP-09; live catalog/pricing, browser/device acceptance, durable orders and full checkout remain open.
 
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
