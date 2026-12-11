@@ -16,3 +16,12 @@ Source was staged to a temporary local directory for dependency installation and
 Browser automation could not start because its runtime failed to initialize with the network-share working directory. There is no claimed visual, mobile, keyboard or screen-reader acceptance from this session. HTTP checks confirm server responses and delivered assets, not browser interaction.
 
 Docker was not installed, so Docker image/Compose execution, PostgreSQL migrations against a real server, Redis integration/fallback behavior, and cXML database-backed session round trips were not tested here. These are explicit remaining checks. Supplier integrations and buyer certification have not been performed. No live orders or payments were submitted.
+
+## Local Docker verification — 2026-12-11
+
+- The default Compose stack passed all 18 HTTP smoke checks. In an isolated Docker network, the migration image applied all 10 migrations to fresh PostgreSQL.
+- The production web image populated Redis from PostgreSQL with a 60-second TTL and served a warm cache hit. After stopping Redis, the same web container served the updated PostgreSQL catalog. Restarting Redis repopulated the cache without restarting the web app.
+- The production web image completed a cXML round trip over loopback HTTPS. PostgreSQL stored the launch token hash, rejected duplicate setup payloads and enforced one-time launch and session expiry. The HTTPS test client used the scoped session cookie and submitted the `cXML-urlencoded` field to a mock buyer. The buyer received the expected cookie and the server-priced USD 24.90 cart. No order was recorded.
+- Negative checks covered an incorrect shared secret, an unapproved return URL, a foreign request origin and cart return without a session. The test client simulated the form submission. Browser acceptance and buyer certification remain open.
+
+The isolated services used synthetic fixtures and were removed after verification. The default local stack, its databases and its environment files stayed in place.

@@ -1,6 +1,6 @@
 # Aviate Supply delivery checklist
 
-Updated: December 10, 2026.
+Updated: December 11, 2026.
 
 ## Product direction
 
@@ -35,12 +35,12 @@ These checkmarks mean code/configuration exists; they do not establish productio
 - [x] Disabled-by-default cXML setup/session/cart-return sandbox and supplier adapter interface.
 - [x] ESLint, Prettier, four-space editor settings, type checks and initial automated tests.
 - [x] Initial public-source buyer-system research in [buyer-systems.md](buyer-systems.md).
-- [ ] Verify Docker, PostgreSQL migrations and Redis behavior against running services.
-- [ ] Complete a database-backed punchout sandbox round trip.
+- [x] Verify Docker, PostgreSQL migrations and Redis behavior against running services. The live catalog read from PostgreSQL during a Redis outage and repopulated the cache after recovery.
+- [x] Complete a database-backed punchout sandbox round trip. A synthetic buyer received the server-priced cXML cart over local HTTPS. See [local Docker verification](verification.md#local-docker-verification--2026-12-11).
 
 ## Keycloak implementation checkpoint
 
-The initial implementation now includes an OIDC library-backed PKCE/state/nonce flow; verified signed identity tokens; PostgreSQL user/session/membership storage; encrypted refresh tokens; serialized refresh, session rotation and logout; a protected account profile; local setup automation; an optional Keycloak/PostgreSQL Compose stack; and Aviate-styled app/login forms. Protocol tests use a signed mock issuer; database tests use an isolated in-process PostgreSQL engine. See [keycloak.md](keycloak.md).
+The initial implementation includes OIDC sign-in with PKCE, state, nonce and signed token verification. PostgreSQL stores users, sessions and memberships. The app encrypts refresh tokens, serializes refresh, rotates sessions at sign-in, and implements logout. It also provides a protected account profile and Aviate-styled sign-in forms. The local setup command prepares the configuration, and default Compose starts Keycloak and its dedicated PostgreSQL alongside the app. Protocol tests use a signed mock issuer, and database tests use an isolated in-process PostgreSQL engine. See [keycloak.md](keycloak.md).
 
 Local Docker services, migrations and real Keycloak sign-in, role mapping, session persistence, signed back-channel logout and app logout were verified on December 9, 2026. Browser/theme acceptance, SMTP/registration setup, physical-phone MFA acceptance and recovery procedures, complete administrative permissions, production deployment and Grainger's partner-approved authorization are still pending. The detailed identity tasks below remain open until their complete acceptance requirements are satisfied.
 
@@ -76,7 +76,7 @@ Customers can now save, edit and remove account-owned U.S. addresses, choose def
 
 ### Aviate customer and staff identity
 
-- [ ] ID-01: Add a pinned, supported Keycloak service to local Docker development with a dedicated PostgreSQL database/user, health checks and documented startup.
+- [x] ID-01: Add a pinned, supported Keycloak service to local Docker development with a dedicated PostgreSQL database/user, health checks and documented startup.
 - [ ] ID-02: Define separate development, test and production realms/configuration; externalize secrets and establish an HTTPS production identity hostname.
 - [ ] ID-03: Register appropriate OIDC application clients and exact redirect/logout destinations; use Authorization Code with PKCE for interactive sign-in.
 - [ ] ID-04: Implement sign-in, sign-out, registration policy, email verification, password recovery and account/session management using Keycloak.
