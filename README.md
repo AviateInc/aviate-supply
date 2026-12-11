@@ -103,6 +103,8 @@ npm run check
 
 The GitHub Actions CI workflow runs on pull requests to `main` and pushes to `main`. It installs the locked dependencies on Node.js 24, runs `npm run check`, builds the production app, and tests the standalone server with `npm run test:auth-ui`. CI uses its Git baseline to protect existing SQL migrations. Append a new numbered migration when the schema needs to change. To check a committed range locally, run `node scripts/check-migration-history.mjs <baseline-commit-sha>`.
 
+After those checks pass, CI starts a disposable full Compose stack. It checks commerce PostgreSQL health, runs the storefront smoke tests, exercises Keycloak sign-in and MFA in Chromium, and rehearses restoring both PostgreSQL databases. The job uses generated local credentials and removes the containers and volumes at the end. The app runs on the runner's loopback address during the job. It has no hosted preview URL.
+
 ### Local development origins
 
 The development server accepts `localhost` and explicitly permits `127.0.0.1` for Next.js client resources. Without the latter, Next.js can serve the page while rejecting JavaScript with HTTP 403, leaving controls such as the theme switch inactive. Restart the dev server after changing this configuration and reload the page.

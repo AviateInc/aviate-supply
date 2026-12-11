@@ -59,14 +59,18 @@ jobs:
             - name: Check database health and storefront
               run: |
                   health=$(curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --max-time 5 "$SMOKE_ORIGIN/api/health")
-                  jq -e '.database == "connected"' <<< "$health"
+                  node -e 'if (JSON.parse(process.argv[1]).database !== "connected") throw new Error("Commerce PostgreSQL is unavailable")' "$health"
                   node scripts/smoke.mjs
             - run: npm run test:auth-browser
+            - name: Rehearse database backup and restore
+              run: node scripts/check-db-restore.mjs
             - name: Show stack diagnostics
               if: failure()
               run: |
-                  docker compose ps -a
-                  docker compose logs --no-color --tail=80 web migrate keycloak
+                  if [ -f .env ]; then
+                      docker compose ps -a
+                      docker compose logs --no-color --tail=80 web migrate keycloak
+                  fi
             - name: Remove disposable stack
               if: always()
               run: |

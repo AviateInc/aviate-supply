@@ -47,7 +47,13 @@ The browser runner generated the MFA codes for the fixtures and removed the temp
 
 - The local CI commands passed lint, formatting, type checking, all 50 tests, the production build, and the standalone authentication checks.
 - The migration guard accepted a new numbered migration in a disposable Git repository. It rejected an existing migration rewrite or rename, a backfilled number, duplicate numbering, an unversioned SQL file, and an invalid baseline argument.
-- The GitHub Actions workflow is configured for pull requests and pushes to `main`. Its first hosted run is pending.
+- The GitHub Actions workflow is configured for pull requests and pushes to `main`. The new full-stack job's first hosted run is pending.
+
+### Full-stack CI and restore rehearsal
+
+The full-stack job starts the same Compose configuration used for local development. It checks `/api/health` for a connected commerce database, runs `scripts/smoke.mjs`, and runs `npm run test:auth-browser` against real Keycloak with disposable users. The job removes the dedicated Compose project and its volumes even when a check fails.
+
+`node scripts/check-db-restore.mjs` runs inside that test workflow. It uses `pg_dump` and `pg_restore` to restore each database to a freshly created database in its PostgreSQL container. It compares the commerce fixture and migration checksums and verifies Keycloak's realm, OIDC client, MFA flow and login theme. The archives and restore databases are temporary. Production backup storage, recovery targets, and service cutover still need an operational plan.
 
 ## Keycloak restart verification — 2026-12-11
 

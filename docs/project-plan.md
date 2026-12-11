@@ -268,9 +268,9 @@ Platform administrators can search demo orders and see saved order lines, each s
 - [ ] LIVE-01: Choose hosting/ownership for Next.js, PostgreSQL, Redis, Keycloak, secrets and integration workers, including test and production environments.
 - [ ] LIVE-02: Verify Docker startup, database migrations, integration job recovery, cache outage behavior and Keycloak restart/recovery. Startup, migration replay, Redis fallback and Keycloak recovery have been verified locally. Integration job recovery depends on OPS-03. See [verification notes](verification.md).
 - [ ] LIVE-03: Configure HTTPS, production origins/callbacks, trusted proxies, cookie settings and security headers.
-- [x] LIVE-04: Add CI for lint, four-space formatting checks, types, tests and production builds; protect applied SQL migration history. The workflow also checks the bundled standalone server.
+- [x] LIVE-04: Add CI for lint, four-space formatting checks, types, tests and production builds. Protect applied SQL migration history. The workflow also checks the bundled standalone server and runs browser and HTTP checks against a disposable full Compose stack.
 - [ ] LIVE-05: Monitor authentication failures, ingestion freshness, document/job failures, payment/PO exceptions, app errors and reconciliation gaps.
-- [ ] LIVE-06: Test backup/restore for commerce data and Keycloak configuration/state; agree recovery objectives and incident ownership.
+- [ ] LIVE-06: Test backup and restore for commerce data and Keycloak configuration and state. CI rehearses restoring both databases and checks the commerce migration ledger, a synthetic commerce record, and Keycloak realm configuration. Production backup retention, recovery objectives, restored-service testing and incident ownership remain open.
 - [ ] LIVE-07: Agree catalog size, concurrent user load and response-time targets; benchmark search, price isolation, checkout, dashboards and punchout under that load.
 - [ ] LIVE-08: Complete authorization, tenant isolation, admin/MFA, token handling, rate limiting, audit and secret-redaction reviews.
 - [ ] LIVE-09: Establish retention/access/deletion policies for customer, identity, payment references, buyer documents and audit records.
