@@ -101,6 +101,8 @@ npm run check
 
 `npm run check` runs linting with zero warnings allowed, formatting validation, TypeScript and the test suite. Production builds remain a separate `npm run build` step.
 
+The GitHub Actions CI workflow runs on pull requests to `main` and pushes to `main`. It installs the locked dependencies on Node.js 24, runs `npm run check`, builds the production app, and tests the standalone server with `npm run test:auth-ui`. CI uses its Git baseline to protect existing SQL migrations. Append a new numbered migration when the schema needs to change. To check a committed range locally, run `node scripts/check-migration-history.mjs <baseline-commit-sha>`.
+
 ### Local development origins
 
 The development server accepts `localhost` and explicitly permits `127.0.0.1` for Next.js client resources. Without the latter, Next.js can serve the page while rejecting JavaScript with HTTP 403, leaving controls such as the theme switch inactive. Restart the dev server after changing this configuration and reload the page.

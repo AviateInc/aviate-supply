@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState, type SetStateAction } from "react";
 import type { Product } from "@/lib/products";
-import { cartLinesSchema, guestCartSchema, type CartLine, type GuestCart } from "@/lib/cart-lines";
+import {
+    cartLinesSchema,
+    guestCartSchema,
+    type CartLine,
+    type GuestCart,
+} from "@/lib/cart-lines";
 
 const guestKey = "aviate-supply-guest-cart-v2";
 const legacyKey = "aviate-supply-cart-v1";
@@ -21,7 +26,9 @@ function guest(): GuestCart {
     const stored = localStorage.getItem(guestKey);
     if (stored) return guestCartSchema.parse(JSON.parse(stored));
 
-    const legacy = cartLinesSchema.parse(JSON.parse(localStorage.getItem(legacyKey) || "[]"));
+    const legacy = cartLinesSchema.parse(
+        JSON.parse(localStorage.getItem(legacyKey) || "[]"),
+    );
     const value = { mergeId: crypto.randomUUID(), items: legacy };
 
     if (legacy.length) {
@@ -76,20 +83,32 @@ export default function useShoppingCart(products: Product[]) {
             setError("");
 
             try {
-                const check = await fetch("/api/punchout/session", { cache: "no-store" });
-                if (!check.ok)throw Error("Unable to verify the shopping session. Refresh before continuing.");
+                const check = await fetch("/api/punchout/session", {
+                    cache: "no-store",
+                });
+                if (!check.ok)
+                    throw Error(
+                        "Unable to verify the shopping session. Refresh before continuing.",
+                    );
                 const buyer = await check.json();
 
                 if (cancelled || request !== generation.current) return;
                 if (buyer?.buyer) {
-                    storageKey.current = "aviate-supply-punchout-" + buyer.cartNamespace;
-                    const items = cartLinesSchema.parse(JSON.parse(localStorage.getItem(storageKey.current) || "[]"));
+                    storageKey.current =
+                        "aviate-supply-punchout-" + buyer.cartNamespace;
+                    const items = cartLinesSchema.parse(
+                        JSON.parse(
+                            localStorage.getItem(storageKey.current) || "[]",
+                        ),
+                    );
                     scope.current = "punchout";
                     setPunchout(buyer);
                     current.current = items;
                     setLines(items);
                 } else {
-                    const response = await fetch("/api/cart", { cache: "no-store" });
+                    const response = await fetch("/api/cart", {
+                        cache: "no-store",
+                    });
 
                     if (cancelled || request !== generation.current) return;
                     if (response.status === 401) {
@@ -99,7 +118,11 @@ export default function useShoppingCart(products: Product[]) {
                         setLines(value.items);
                     } else {
                         const value = await response.json();
-                        if (!response.ok) throw Error(value.error || "Your saved cart is unavailable. Refresh to try again.");
+                        if (!response.ok)
+                            throw Error(
+                                value.error ||
+                                    "Your saved cart is unavailable. Refresh to try again.",
+                            );
 
                         scope.current = "account";
                         saved.current = value;
@@ -111,14 +134,22 @@ export default function useShoppingCart(products: Product[]) {
                             const local = guest();
                             if (local.items.length) setPendingGuest(local);
                         } catch {
-                            setError("The browser guest cart could not be read. Your account cart is safe.");
+                            setError(
+                                "The browser guest cart could not be read. Your account cart is safe.",
+                            );
                         }
                     }
                 }
 
-                if (!cancelled && request === generation.current) setReady(true);
+                if (!cancelled && request === generation.current)
+                    setReady(true);
             } catch (problem) {
-                if (!cancelled && request === generation.current) setError(problem instanceof Error ? problem.message : "Unable to restore your cart.");
+                if (!cancelled && request === generation.current)
+                    setError(
+                        problem instanceof Error
+                            ? problem.message
+                            : "Unable to restore your cart.",
+                    );
             }
         }
 
@@ -143,12 +174,18 @@ export default function useShoppingCart(products: Product[]) {
     }, [products]);
 
     async function request(input: unknown) {
-        const response = await fetch("/api/cart", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
+        const response = await fetch("/api/cart", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(input),
+        });
         const value = await response.json();
 
         if (!response.ok) {
             if (response.status === 409) {
-                const refreshed = await fetch("/api/cart", { cache: "no-store" });
+                const refreshed = await fetch("/api/cart", {
+                    cache: "no-store",
+                });
                 if (refreshed.ok) {
                     const latest = await refreshed.json();
 
@@ -172,13 +209,18 @@ export default function useShoppingCart(products: Product[]) {
                 scope.current = "loading";
             }
 
-            throw Error(value.error || "Your cart could not be saved. Refresh to check the latest items.");
+            throw Error(
+                value.error ||
+                    "Your cart could not be saved. Refresh to check the latest items.",
+            );
         }
 
         return value as AccountCart;
     }
 
-    async function setCart(update: SetStateAction<CartLine[]>): Promise<boolean> {
+    async function setCart(
+        update: SetStateAction<CartLine[]>,
+    ): Promise<boolean> {
         if (locked.current || scope.current === "loading") {
             setError("Wait for your cart to finish loading or saving.");
             return false;
@@ -187,9 +229,13 @@ export default function useShoppingCart(products: Product[]) {
         let items: CartLine[];
 
         try {
-            items = cartLinesSchema.parse(typeof update === "function" ? update(current.current) : update);
+            items = cartLinesSchema.parse(
+                typeof update === "function" ? update(current.current) : update,
+            );
         } catch {
-            setError("Use up to 100 distinct items with quantities from 1 to 999.");
+            setError(
+                "Use up to 100 distinct items with quantities from 1 to 999.",
+            );
             return false;
         }
 
@@ -198,12 +244,20 @@ export default function useShoppingCart(products: Product[]) {
         if (scope.current !== "account") {
             try {
                 if (scope.current === "guest") {
-                    localStorage.setItem(guestKey, JSON.stringify({ mergeId: crypto.randomUUID(), items }));
+                    localStorage.setItem(
+                        guestKey,
+                        JSON.stringify({ mergeId: crypto.randomUUID(), items }),
+                    );
                     localStorage.removeItem(legacyKey);
                 } else
-                    localStorage.setItem(storageKey.current, JSON.stringify(items));
+                    localStorage.setItem(
+                        storageKey.current,
+                        JSON.stringify(items),
+                    );
             } catch {
-                setError("Browser storage is unavailable. These items will last only for this visit.");
+                setError(
+                    "Browser storage is unavailable. These items will last only for this visit.",
+                );
             }
 
             apply(items);
@@ -216,11 +270,21 @@ export default function useShoppingCart(products: Product[]) {
         setSaving(true);
 
         try {
-            const value = await request({ action: "replace", ownerId: owner.ownerId, revision: owner.revision, catalogMode: owner.mode, items });
+            const value = await request({
+                action: "replace",
+                ownerId: owner.ownerId,
+                revision: owner.revision,
+                catalogMode: owner.mode,
+                items,
+            });
             if (requestGeneration === generation.current) applyAccount(value);
             return true;
         } catch (problem) {
-            setError(problem instanceof Error ? problem.message : "Your cart could not be saved.");
+            setError(
+                problem instanceof Error
+                    ? problem.message
+                    : "Your cart could not be saved.",
+            );
             return false;
         } finally {
             locked.current = false;
@@ -238,12 +302,20 @@ export default function useShoppingCart(products: Product[]) {
             const latest = guest();
             if (latest.mergeId !== pendingGuest.mergeId) {
                 setPendingGuest(latest.items.length ? latest : null);
-                throw Error("The guest cart changed in another tab. Review it before merging.");
+                throw Error(
+                    "The guest cart changed in another tab. Review it before merging.",
+                );
             }
 
             // Persist the merge ID and guest snapshot before sending, so a lost reply can be retried safely.
             localStorage.setItem(guestKey, JSON.stringify(pendingGuest));
-            const value = await request({ action: "merge", ownerId: saved.current.ownerId, mergeId: pendingGuest.mergeId, catalogMode: saved.current.mode, items: pendingGuest.items });
+            const value = await request({
+                action: "merge",
+                ownerId: saved.current.ownerId,
+                mergeId: pendingGuest.mergeId,
+                catalogMode: saved.current.mode,
+                items: pendingGuest.items,
+            });
             applyAccount(value);
             const remaining = guest();
 
@@ -255,7 +327,11 @@ export default function useShoppingCart(products: Product[]) {
                 setPendingGuest(remaining.items.length ? remaining : null);
             }
         } catch (problem) {
-            setError(problem instanceof Error ? problem.message : "The guest cart could not be merged.");
+            setError(
+                problem instanceof Error
+                    ? problem.message
+                    : "The guest cart could not be merged.",
+            );
         } finally {
             locked.current = false;
             setSaving(false);
@@ -272,12 +348,25 @@ export default function useShoppingCart(products: Product[]) {
                 setPendingGuest(null);
             } else {
                 setPendingGuest(latest.items.length ? latest : null);
-                setError("The guest cart changed in another tab. Review it before discarding.");
+                setError(
+                    "The guest cart changed in another tab. Review it before discarding.",
+                );
             }
         } catch {
             setError("The guest cart could not be cleared.");
         }
     }
 
-    return { cart, setCart, ready, punchout, account, saving, error, pendingGuest, mergeGuest, discardGuest };
+    return {
+        cart,
+        setCart,
+        ready,
+        punchout,
+        account,
+        saving,
+        error,
+        pendingGuest,
+        mergeGuest,
+        discardGuest,
+    };
 }

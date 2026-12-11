@@ -18,10 +18,21 @@ export const staffPermissions = {
     ],
 } as const;
 
-export type Permission = (typeof staffPermissions)[keyof typeof staffPermissions][number];
+export type Permission =
+    (typeof staffPermissions)[keyof typeof staffPermissions][number];
 
 export function can(session: AccountSession | null, permission: Permission) {
-    return (session?.roles.some((role) => Object.prototype.hasOwnProperty.call(staffPermissions, role) && (staffPermissions[ role as keyof typeof staffPermissions ] as readonly string[]).includes(permission)) === true);
+    return (
+        session?.roles.some(
+            (role) =>
+                Object.prototype.hasOwnProperty.call(staffPermissions, role) &&
+                (
+                    staffPermissions[
+                        role as keyof typeof staffPermissions
+                    ] as readonly string[]
+                ).includes(permission),
+        ) === true
+    );
 }
 
 export class AccessDenied extends Error {
@@ -30,6 +41,9 @@ export class AccessDenied extends Error {
     }
 }
 
-export function requirePermission(session: AccountSession | null, permission: Permission) {
+export function requirePermission(
+    session: AccountSession | null,
+    permission: Permission,
+) {
     if (!can(session, permission)) throw new AccessDenied();
 }

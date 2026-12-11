@@ -266,9 +266,9 @@ Platform administrators can search demo orders and see saved order lines, each s
 ## 11. Deployment and production acceptance — P0
 
 - [ ] LIVE-01: Choose hosting/ownership for Next.js, PostgreSQL, Redis, Keycloak, secrets and integration workers, including test and production environments.
-- [ ] LIVE-02: Verify Docker startup, database migrations, integration job recovery, cache outage behavior and Keycloak restart/recovery.
+- [ ] LIVE-02: Verify Docker startup, database migrations, integration job recovery, cache outage behavior and Keycloak restart/recovery. Startup, migration replay, Redis fallback and Keycloak recovery have been verified locally. Integration job recovery depends on OPS-03. See [verification notes](verification.md).
 - [ ] LIVE-03: Configure HTTPS, production origins/callbacks, trusted proxies, cookie settings and security headers.
-- [ ] LIVE-04: Add CI for lint, four-space formatting checks, types, tests and production builds; protect applied SQL migration history.
+- [x] LIVE-04: Add CI for lint, four-space formatting checks, types, tests and production builds; protect applied SQL migration history. The workflow also checks the bundled standalone server.
 - [ ] LIVE-05: Monitor authentication failures, ingestion freshness, document/job failures, payment/PO exceptions, app errors and reconciliation gaps.
 - [ ] LIVE-06: Test backup/restore for commerce data and Keycloak configuration/state; agree recovery objectives and incident ownership.
 - [ ] LIVE-07: Agree catalog size, concurrent user load and response-time targets; benchmark search, price isolation, checkout, dashboards and punchout under that load.

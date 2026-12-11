@@ -30,7 +30,8 @@ export default async function Admin() {
         );
     }
 
-    const showSandbox = sandboxOrdersEnabled() && can(session, "sandbox-orders:read");
+    const showSandbox =
+        sandboxOrdersEnabled() && can(session, "sandbox-orders:read");
 
     return (
         <WorkspaceFrame session={session}>

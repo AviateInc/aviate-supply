@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usRegions, type AddressFields, type SavedAddress } from "@/lib/address-fields";
+import {
+    usRegions,
+    type AddressFields,
+    type SavedAddress,
+} from "@/lib/address-fields";
 
 type Draft = {
     id: string;
@@ -25,7 +29,11 @@ function fromSaved(address: SavedAddress): Draft {
     return { id, revision, address: data };
 }
 
-export default function AddressBook({ ownerId, initialAddresses, name }: {
+export default function AddressBook({
+    ownerId,
+    initialAddresses,
+    name,
+}: {
     ownerId: string;
     initialAddresses: SavedAddress[];
     name: string;
@@ -49,19 +57,28 @@ export default function AddressBook({ ownerId, initialAddresses, name }: {
         setAddresses([]);
 
         try {
-            const response = await fetch("/api/account/addresses", { cache: "no-store" });
+            const response = await fetch("/api/account/addresses", {
+                cache: "no-store",
+            });
             const result = await response.json();
 
             if (request !== sequence.current) return;
             if (!response.ok || result.ownerId !== ownerId) {
                 setDraft(null);
-                throw Error("Account access changed or is unavailable. Reload before continuing.");
+                throw Error(
+                    "Account access changed or is unavailable. Reload before continuing.",
+                );
             }
 
             setAddresses(result.addresses);
             setReady(true);
         } catch (error) {
-            if (request === sequence.current) setMessage(error instanceof Error ? error.message : "Addresses could not be loaded.");
+            if (request === sequence.current)
+                setMessage(
+                    error instanceof Error
+                        ? error.message
+                        : "Addresses could not be loaded.",
+                );
         }
     }, [ownerId]);
 

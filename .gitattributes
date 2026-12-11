@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Preserve existing checkout behavior for checksum-protected SQL migrations.
+db/*.sql !text !eol

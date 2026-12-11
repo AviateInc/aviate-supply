@@ -42,3 +42,16 @@ npm run test:auth-browser
 - The administrator signed in again with a fresh TOTP code. Keycloak-initiated logout revoked the active app session and sent the browser back to sign-in on the next staff workspace visit.
 
 The browser runner generated the MFA codes for the fixtures and removed the temporary accounts from Keycloak and the app database. Physical-phone QR enrollment and the full cross-browser and accessibility review remain open.
+
+## CI and migration history verification — 2026-12-11
+
+- The local CI commands passed lint, formatting, type checking, all 50 tests, the production build, and the standalone authentication checks.
+- The migration guard accepted a new numbered migration in a disposable Git repository. It rejected an existing migration rewrite or rename, a backfilled number, duplicate numbering, an unversioned SQL file, and an invalid baseline argument.
+- The GitHub Actions workflow is configured for pull requests and pushes to `main`. Its first hosted run is pending.
+
+## Keycloak restart verification — 2026-12-11
+
+- An isolated Compose project applied all 10 commerce migrations. A second migration run applied zero changes.
+- While Keycloak was stopped, commerce health still reported a connected database. An existing Aviate session stayed valid within its token lifetime, and a separate anonymous browser remained signed out.
+- After Keycloak restarted, discovery returned the same issuer and the test identity retained its MFA enrollment. A fresh browser signed in with the fixture's password and a new TOTP code while the original web container stayed running.
+- The recovery project and its disposable volumes were removed. Integration worker recovery remains open until the durable worker and retry workflow exist.

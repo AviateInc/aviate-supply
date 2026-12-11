@@ -4,16 +4,22 @@ import type { AccountSession } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { sandboxOrdersEnabled } from "@/lib/sandbox-orders";
 
-export default function WorkspaceFrame({ session, children }: {
+export default function WorkspaceFrame({
+    session,
+    children,
+}: {
     session: AccountSession;
     children: React.ReactNode;
 }) {
     return (
         <AccountFrame>
             <div className="workspace-layout">
-                <aside className="workspace-sidebar" aria-label="Staff workspace">
+                <aside
+                    className="workspace-sidebar"
+                    aria-label="Staff workspace"
+                >
                     <span className="eyebrow dark">AVIATE OPERATIONS</span>
-                    
+
                     <nav aria-label="Administration">
                         <Link href="/admin">Workspace overview</Link>
                         {can(session, "organizations:read") && (
@@ -21,7 +27,7 @@ export default function WorkspaceFrame({ session, children }: {
                                 Organizations
                             </Link>
                         )}
-                    
+
                         {sandboxOrdersEnabled() &&
                             can(session, "sandbox-orders:read") && (
                                 <Link href="/admin/sandbox-orders">

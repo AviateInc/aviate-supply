@@ -6,7 +6,10 @@ import { listAddresses } from "@/lib/addresses";
 import { punchoutSession } from "@/lib/punchout";
 import AddressBook from "./address-book";
 
-export const metadata = { title: "Your addresses | Aviate Supply", robots: { index: false, follow: false }};
+export const metadata = {
+    title: "Your addresses | Aviate Supply",
+    robots: { index: false, follow: false },
+};
 export const dynamic = "force-dynamic";
 
 export default async function Addresses() {

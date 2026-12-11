@@ -5,9 +5,18 @@ import { useRouter } from "next/navigation";
 import type { SandboxFulfillmentStatus } from "@/lib/sandbox-fulfillment";
 import type { Product } from "@/lib/products";
 
-const labels: Record<SandboxFulfillmentStatus, string> = { acknowledged: "Acknowledge", rejected: "Reject", shipped: "Mark shipped", delivered: "Mark delivered" };
+const labels: Record<SandboxFulfillmentStatus, string> = {
+    acknowledged: "Acknowledge",
+    rejected: "Reject",
+    shipped: "Mark shipped",
+    delivered: "Mark delivered",
+};
 
-export default function FulfillmentForm({ orderId, supplier, actions }: {
+export default function FulfillmentForm({
+    orderId,
+    supplier,
+    actions,
+}: {
     orderId: string;
     supplier: Product["supplier"];
     actions: SandboxFulfillmentStatus[];
@@ -34,29 +43,49 @@ export default function FulfillmentForm({ orderId, supplier, actions }: {
 
                 try {
                     const data = new FormData(event.currentTarget);
-                    const read = (name: string) => String(data.get(name) ?? "").trim();
+                    const read = (name: string) =>
+                        String(data.get(name) ?? "").trim();
                     const input = {
                         orderId,
                         supplier,
                         status,
-                        ...(status === "rejected" ? { reason: read("reason") } : {}),
-                        ...(status === "shipped" ? { carrier: read("carrier"), trackingNumber: read("trackingNumber") } : {}),
+                        ...(status === "rejected"
+                            ? { reason: read("reason") }
+                            : {}),
+                        ...(status === "shipped"
+                            ? {
+                                  carrier: read("carrier"),
+                                  trackingNumber: read("trackingNumber"),
+                              }
+                            : {}),
                     };
                     const details = JSON.stringify(input);
 
                     if (lastAttempt.current?.details !== details) {
-                        lastAttempt.current = { details, id: crypto.randomUUID() };
+                        lastAttempt.current = {
+                            details,
+                            id: crypto.randomUUID(),
+                        };
                     }
 
-                    const response = await fetch("/api/admin/sandbox-orders/fulfillment", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ ...input, eventId: lastAttempt.current.id }),
-                    });
+                    const response = await fetch(
+                        "/api/admin/sandbox-orders/fulfillment",
+                        {
+                            method: "POST",
+                            headers: { "content-type": "application/json" },
+                            body: JSON.stringify({
+                                ...input,
+                                eventId: lastAttempt.current.id,
+                            }),
+                        },
+                    );
 
                     if (!response.ok) {
                         const result = await response.json();
-                        setError(result.error || "Could not record the supplier event.");
+                        setError(
+                            result.error ||
+                                "Could not record the supplier event.",
+                        );
                         return;
                     }
 
@@ -75,7 +104,11 @@ export default function FulfillmentForm({ orderId, supplier, actions }: {
                 <select
                     value={status}
                     disabled={pending || saved}
-                    onChange={(event) => setStatus(event.target.value as SandboxFulfillmentStatus)}
+                    onChange={(event) =>
+                        setStatus(
+                            event.target.value as SandboxFulfillmentStatus,
+                        )
+                    }
                 >
                     {actions.map((action) => (
                         <option key={action} value={action}>
@@ -96,17 +129,29 @@ export default function FulfillmentForm({ orderId, supplier, actions }: {
                     />
                 </label>
             )}
-            
+
             {status === "shipped" && (
                 <>
                     <label>
                         Carrier
-                        <input name="carrier" required maxLength={80} readOnly={pending || saved} />
+                        <input
+                            name="carrier"
+                            required
+                            maxLength={80}
+                            readOnly={pending || saved}
+                        />
                     </label>
 
                     <label>
                         Tracking number
-                        <input name="trackingNumber" required maxLength={80} pattern={"[a-zA-Z0-9\\-]{1,80}"} title="Use letters, numbers or hyphens." readOnly={pending || saved} />
+                        <input
+                            name="trackingNumber"
+                            required
+                            maxLength={80}
+                            pattern={"[a-zA-Z0-9\\-]{1,80}"}
+                            title="Use letters, numbers or hyphens."
+                            readOnly={pending || saved}
+                        />
                     </label>
                 </>
             )}
@@ -122,12 +167,16 @@ export default function FulfillmentForm({ orderId, supplier, actions }: {
             {error && (
                 <p role="alert">
                     {error}{" "}
-                    <button type="button" className="button navy" onClick={() => router.refresh()}>
+                    <button
+                        type="button"
+                        className="button navy"
+                        onClick={() => router.refresh()}
+                    >
                         Refresh order
                     </button>
                 </p>
             )}
-            
+
             {saved && <p role="status">Supplier update recorded.</p>}
         </form>
     );
