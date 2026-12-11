@@ -42,7 +42,9 @@ These checkmarks mean code/configuration exists; they do not establish productio
 
 The initial implementation includes OIDC sign-in with PKCE, state, nonce and signed token verification. PostgreSQL stores users, sessions and memberships. The app encrypts refresh tokens, serializes refresh, rotates sessions at sign-in, and implements logout. It also provides a protected account profile and Aviate-styled sign-in forms. The local setup command prepares the configuration, and default Compose starts Keycloak and its dedicated PostgreSQL alongside the app. Protocol tests use a signed mock issuer, and database tests use an isolated in-process PostgreSQL engine. See [keycloak.md](keycloak.md).
 
-Local Docker services, migrations and real Keycloak sign-in, role mapping, session persistence, signed back-channel logout and app logout were verified on December 9, 2026. Browser/theme acceptance, SMTP/registration setup, physical-phone MFA acceptance and recovery procedures, complete administrative permissions, production deployment and Grainger's partner-approved authorization are still pending. The detailed identity tasks below remain open until their complete acceptance requirements are satisfied.
+Local Docker services, migrations and real Keycloak sign-in, role mapping, session persistence, signed back-channel logout and app logout were verified on December 9, 2026. SMTP and registration setup, complete administrative permissions, production deployment and Grainger's partner-approved authorization remain open.
+
+The December 11 browser check verified first sign-in and MFA enrollment for customer and platform administrator fixtures, customer denial on staff pages, administrator access to organization controls, and browser and Keycloak-initiated logout. Physical-phone enrollment and full cross-browser, accessibility, account recovery and staff lifecycle acceptance remain open. See [browser sign-in verification](verification.md#browser-sign-in-verification--2026-12-11).
 
 ## Staff and organization implementation checkpoint
 

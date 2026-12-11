@@ -25,3 +25,20 @@ Docker was not installed, so Docker image/Compose execution, PostgreSQL migratio
 - Negative checks covered an incorrect shared secret, an unapproved return URL, a foreign request origin and cart return without a session. The test client simulated the form submission. Browser acceptance and buyer certification remain open.
 
 The isolated services used synthetic fixtures and were removed after verification. The default local stack, its databases and its environment files stayed in place.
+
+## Browser sign-in verification — 2026-12-11
+
+With the local Compose stack running after `npm run auth:setup`, install the browser once and run the check from the repository directory.
+
+```powershell
+npx playwright install chromium --only-shell
+npm run test:auth-browser
+```
+
+- Headless Chrome exercised the running Compose stack with two disposable Keycloak users, a customer at a 390-pixel mobile viewport and a platform administrator at a 1440-pixel desktop viewport.
+- Both users reached the branded Microsoft Authenticator enrollment form. Entering a password alone left them signed out. The customer's invalid enrollment code was rejected, and both users reached their account after entering a valid code generated from their fixture seed.
+- The customer had no staff workspace link and saw access-denied pages on `/admin` and `/admin/organizations`. The platform administrator followed the staff workspace and organization links and saw the organization creation form.
+- Both users signed out through the browser. The app cleared each session cookie and redirected the user to sign-in when they reopened a protected page.
+- The administrator signed in again with a fresh TOTP code. Keycloak-initiated logout revoked the active app session and sent the browser back to sign-in on the next staff workspace visit.
+
+The browser runner generated the MFA codes for the fixtures and removed the temporary accounts from Keycloak and the app database. Physical-phone QR enrollment and the full cross-browser and accessibility review remain open.
