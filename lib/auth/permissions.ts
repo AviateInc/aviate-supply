@@ -6,6 +6,8 @@ export const staffPermissions = {
     fulfillment: ["workspace:view", "orders:read"],
     finance: ["workspace:view", "finance:read"],
     "platform-admin": [
+        "sandbox-orders:create",
+        "sandbox-orders:fulfill",
         "organizations:manage",
         "workspace:view",
         "organizations:read",

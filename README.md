@@ -28,27 +28,48 @@ npm run typecheck
 npm run build
 ```
 
-## Docker / PostgreSQL / Redis
+## Run the full stack in Docker
 
-Install Docker Desktop with Compose. Copy `.env.example` to `.env`, replace `POSTGRES_PASSWORD` with a random password, then:
+Install Docker Desktop with Compose. From the repository directory, install the Node dependencies and run the one-time local auth setup if you haven't already. It prepares `.env` and `.env.local` and preserves existing non-placeholder secrets.
 
 ```powershell
-docker compose up -d postgres redis
-docker compose run --rm migrate
-docker compose up --build web
+npm ci
+npm run auth:setup
+docker compose up --build -d
+docker compose ps -a
+Invoke-RestMethod http://localhost:3000/api/health
 ```
 
-Only loopback ports are published. The app is http://localhost:3000; host PostgreSQL is port 5433 and Redis is port 6380. Data is retained in the named PostgreSQL volume. Redis contains disposable cache entries. Compose overrides host connection URLs with service URLs for the web container.
+On subsequent starts, run `docker compose up --build -d`. It builds the Node.js app and starts commerce PostgreSQL, Redis, Keycloak and its separate PostgreSQL database. The migration service runs once after commerce PostgreSQL is healthy. The web service starts after migrations succeed and Redis and Keycloak are healthy. In `docker compose ps -a`, expect `migrate` to show `Exited (0)` and `/api/health` to report `database: connected`.
 
-For local Next.js with containerized data services, copy `.env.example` to `.env.local` and set the same password in `DATABASE_URL`. For a direct migration, environment variables must be available to the process: `node --env-file=.env.local --import tsx scripts/migrate.ts`.
+Open the app at http://localhost:3000 and Keycloak at http://localhost:8080. Published ports bind to loopback, including commerce PostgreSQL on 5433 and Redis on 6380. `docker compose down` stops the stack. The named volumes `postgres-data` and `keycloak-data` retain both databases across restarts.
 
-The local PostgreSQL, Redis and Keycloak services were verified healthy on December 9, 2026, with migrations and a real-provider identity lifecycle test passing. Redis outage behavior and full commerce integration remain separate checks. See [Keycloak setup](docs/keycloak.md).
+For host-run Next.js with containerized dependencies or for first sign-in, see [Keycloak setup](docs/keycloak.md).
 
 ## Live catalog and transactions
 
 `CATALOG_MODE=live` reads active PostgreSQL products, capped at 200 for the first merchandising slice. It never falls back to sample data on a database failure. Search/filtering is client-side in this first slice. Full catalog pagination, indexing and supplier ingestion are planned before large imports. No live catalog is seeded by this project.
 
 Live checkout returns HTTP 503 until payment, tax, shipping, authentication and order acceptance are implemented. The purchase-order endpoint returns HTTP 501 and never acknowledges receipt as acceptance. Sample SKUs must never enter supplier systems.
+
+### Internal order sandbox
+
+Apply the database migrations to a local test database. Set `CATALOG_MODE=demo` and `SANDBOX_ORDERS_ENABLED=true` in `.env.local` and restart the local app. Sign in as a platform administrator and save a synthetic shipping address. The same-origin endpoint `POST /api/admin/sandbox-orders` uses that session and accepts JSON with a new UUID `requestId`, your saved `addressId` and `addressRevision`, `expectedSubtotalCents`, and `items` containing demo product IDs and quantities. For example, two units of `safety-glasses` have a subtotal of `2490` cents.
+
+A successful request creates a sandbox order, shipping and line snapshots, and one pending sandbox fulfillment record per supplier in a single transaction. Retry with the same request ID and order details to get the original order back. There is no payment capture or supplier dispatch. The DOE and NASA JPL buyer PO endpoints and partner-specific workflows require their respective onboarding specifications.
+
+#### Simulate supplier updates
+
+Use the same platform-admin session to send JSON via `POST /api/admin/sandbox-orders/fulfillment`. Start with the `orderId` from the order receipt and choose one of its queued suppliers. Send `orderId`, `supplier` (`Grainger` or `Staples`), a new UUID `eventId`, and the next `status`. Each supplier advances independently.
+
+| Current supplier status | Next status    | Additional fields                                                                           |
+| ----------------------- | -------------- | ------------------------------------------------------------------------------------------- |
+| `queued`                | `acknowledged` | None                                                                                        |
+| `queued`                | `rejected`     | `reason`                                                                                    |
+| `acknowledged`          | `shipped`      | `carrier` and `trackingNumber`. Use synthetic values such as `Demo Carrier` and `DEMO-001`. |
+| `shipped`               | `delivered`    | None. The delivery event inherits the shipping event's tracking details.                    |
+
+Each supplier job supports one simulated shipment. New events return HTTP 201. Retrying an event with the same ID and details returns HTTP 200 and the original event, with `currentStatus` showing the supplier's latest status. Reusing an ID with changed details or skipping a required step returns HTTP 409. Events are recorded in PostgreSQL for the sandbox only.
 
 ## Procurement development
 
@@ -84,4 +105,4 @@ With `npm run dev` already running, use `npm run test:dev-origin` to check both 
 
 ## Keycloak account access
 
-The application now includes Keycloak OIDC sign-in, an account profile, encrypted server-side sessions and a branded navy/gold login theme. See [Keycloak setup and verification](docs/keycloak.md) for the optional identity Compose stack, local configuration and remaining production requirements. Authentication stays disabled until configured; no Grainger API credentials are provisioned by this feature.
+The application includes Keycloak OIDC sign-in, an account profile, encrypted server-side sessions and a branded navy/gold login theme. See [Keycloak setup and verification](docs/keycloak.md) for local configuration, sign-in testing and production requirements.

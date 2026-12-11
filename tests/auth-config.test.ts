@@ -3,40 +3,38 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
 
-test("identity Compose declares Keycloak and keeps its probe separate from PostgreSQL", async () => {
-    const base = parse(
+test("default Compose gates web startup on migrations and healthy dependencies", async () => {
+    const { services } = parse(
         await readFile(new URL("../compose.yaml", import.meta.url), "utf8"),
     );
-    const override = parse(
-        await readFile(
-            new URL("../compose.auth.yaml", import.meta.url),
-            "utf8",
-        ),
-    );
-    const services = { ...base.services, ...override.services };
 
     assert.match(
-        override.services.keycloak.image,
+        services.keycloak.image,
         /^quay\.io\/keycloak\/keycloak:\d+\.\d+\.\d+$/,
     );
     assert.equal(
-        override.services.keycloak.depends_on["keycloak-db"].condition,
+        services.keycloak.depends_on["keycloak-db"].condition,
         "service_healthy",
     );
-    assert.equal(
-        override.services.web.depends_on.keycloak.condition,
-        "service_healthy",
-    );
+    assert.deepEqual(services.web.depends_on, {
+        migrate: { condition: "service_completed_successfully" },
+        redis: { condition: "service_healthy" },
+        keycloak: { condition: "service_healthy" },
+    });
+    assert.deepEqual(services.migrate.depends_on, {
+        postgres: { condition: "service_healthy" },
+    });
+    assert.equal(services.migrate.profiles, undefined);
     assert.match(
-        override.services["keycloak-db"].healthcheck.test.join(" "),
+        services["keycloak-db"].healthcheck.test.join(" "),
         /pg_isready/,
     );
     assert.ok(
-        !override.services["keycloak-db"].healthcheck.test
+        !services["keycloak-db"].healthcheck.test
             .join(" ")
             .includes("/health/ready"),
     );
-    const probe = override.services.keycloak.healthcheck.test.join(" ");
+    const probe = services.keycloak.healthcheck.test.join(" ");
     assert.match(probe, /\/health\/ready/);
     assert.match(probe, /9000/);
     assert.ok(probe.includes("\\r\\n"));
@@ -52,10 +50,10 @@ test("identity Compose declares Keycloak and keeps its probe separate from Postg
             );
     }
 
-    assert.deepEqual(override.services.keycloak.ports, ["127.0.0.1:8080:8080"]);
+    assert.deepEqual(services.keycloak.ports, ["127.0.0.1:8080:8080"]);
     assert.notEqual(
-        override.services["keycloak-db"].environment.POSTGRES_DB,
-        base.services.postgres.environment.POSTGRES_DB,
+        services["keycloak-db"].environment.POSTGRES_DB,
+        services.postgres.environment.POSTGRES_DB,
     );
 });
 

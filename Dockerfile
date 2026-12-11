@@ -2,6 +2,12 @@ FROM node:24-alpine AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
+
+FROM dependencies AS migrate
+COPY db ./db
+COPY scripts/migrate.ts ./scripts/migrate.ts
+CMD ["npm", "run", "db:migrate"]
+
 FROM dependencies AS build
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1

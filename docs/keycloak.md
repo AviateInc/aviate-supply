@@ -12,16 +12,13 @@ Sessions have an eight-hour absolute lifetime and a 30-minute idle limit. Token 
 
 ## Local setup
 
-Prerequisite: Docker Desktop with Compose. On December 9, 2026, the local Keycloak, identity PostgreSQL, commerce PostgreSQL and Redis services started healthy, all commerce migrations applied, and a real-provider HTTP test passed sign-in, role mapping, durable sessions, back-channel logout and application logout. Theme assets loaded successfully; visual browser and owner acceptance remain pending.
-
-From the repository directory:
+With Docker Desktop running, use the repository directory to prepare the local configuration and start the full stack. Run `npm ci` and `npm run auth:setup` during initial setup.
 
 ```powershell
 npm ci
 npm run auth:setup
-docker compose -f compose.yaml -f compose.auth.yaml up -d --wait postgres redis keycloak
-docker compose run --rm migrate
-npm run dev
+docker compose up --build -d
+docker compose ps -a
 ```
 
 Use the configured `APP_ORIGIN`, normally http://localhost:3000. Keycloak is at http://localhost:8080. The sign-in page canonicalizes alternate local hostnames so the login transaction and callback share a cookie host. Do not mix `localhost` and `127.0.0.1` inside a single login flow.
@@ -40,15 +37,17 @@ The identity database has its own service, volume, database name and database us
 
 Self-registration is disabled in the initial realm. Configure SMTP for verification/recovery before enabling public registration. Client roles can be assigned in Keycloak, but this integration does not expose business administration screens or auto-enable privileged application functions. Password plus Microsoft Authenticator-compatible TOTP is required for all realm users locally. The branded setup page guides first-time enrollment. See [mfa.md](mfa.md) for setup, rollout and supervised recovery; production and physical-phone acceptance remain pending.
 
-### Running the app in Docker
+### Running Next.js on the host
 
-After the same setup and migration:
+After the same one-time setup, stop the Compose `web` service if it is running to free port 3000. Start the containerized dependencies, run the migration image, and start Next.js on the host.
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml up --build web
+docker compose up -d --wait postgres redis keycloak
+docker compose run --build --rm migrate
+npm run dev
 ```
 
-The override maps server-to-Keycloak traffic to the internal Docker origin while retaining the public issuer for token validation and browser redirects. Discovery/token/JWKS endpoints remain restricted to the configured identity origin. The base Compose file still works for the non-identity demo without the identity override.
+The Compose web service uses the internal Docker origin for server-to-Keycloak traffic and the public issuer for token validation and browser redirects. Host-run Next.js uses the public issuer for both. Configure the back-channel logout address for the location of the app as described below.
 
 Realm import runs only when the realm does not already exist. Editing the JSON does not update an existing realm: apply changes deliberately through the Admin Console/API. Do not delete the identity volume just to pick up configuration changes.
 
@@ -58,7 +57,7 @@ Realm import runs only when the realm does not already exist. Editing the JSON d
 - `resources/css/aviate.css` supplies app colors, typography, form controls, focus indicators, mobile layout and gold scrollbars.
 - `resources/img/Aviate_gold.png` is an unchanged copy of the supplied app logo.
 - `resources/js/aviate-theme.js` accepts only light/dark from the authorization request, then saves that appearance preference on the Keycloak origin. It never stores tokens. Login, recovery and MFA pages can also switch appearance directly.
-- Caching is disabled only in the local Compose override. Use a built immutable theme and normal caching in production.
+- Local Compose disables theme caching. Use a built immutable theme and normal caching in production.
 
 ## Environment
 
@@ -100,4 +99,4 @@ Changing `AUTH_SECRET` makes existing encrypted state unusable. For an immediate
 
 Run `npm run auth:check` for secret-safe Docker, discovery and migration readiness checks. With the stack and app available, `npm run test:keycloak` creates a temporary local test identity, verifies real-provider sign-in, supplied theme assets, buyer role mapping, database sessions, provider back-channel logout and app logout, then removes its test identity. It reuses an existing app server or stops only the temporary server it starts. It requires the local bootstrap credentials in ignored `.env`; it does not print them or create a permanent customer account.
 
-The default back-channel address reaches a host-run app through `host.docker.internal:3000`. Set `KEYCLOAK_BACKCHANNEL_LOGOUT_URL` before the first realm import when using another port or running the app in Docker (for example, `http://web:3000/api/auth/backchannel-logout`). Existing realms require an explicit Admin Console/API client update.
+The default back-channel address is `http://web:3000/api/auth/backchannel-logout`. For a host-run app, set `KEYCLOAK_BACKCHANNEL_LOGOUT_URL=http://host.docker.internal:3000/api/auth/backchannel-logout` in `.env` before the first realm import. For an existing realm, update the client's back-channel logout URL in the Keycloak Admin Console if you change where the app runs.

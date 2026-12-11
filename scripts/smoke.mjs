@@ -61,6 +61,15 @@ async function post(path, body, origin = base) {
     });
 }
 
+check(
+    (await post("/api/admin/sandbox-orders", {})).status === 404,
+    "sandbox order intake is disabled by default",
+);
+check(
+    (await post("/api/admin/sandbox-orders/fulfillment", {})).status === 404,
+    "sandbox fulfillment is disabled by default",
+);
+
 let r = await post("/api/checkout", {
     items: [
         { id: "safety-glasses", quantity: 2, price: 0 },

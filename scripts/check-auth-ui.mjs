@@ -36,6 +36,8 @@ const child = spawn(process.execPath, ["server.js"], {
         APP_ORIGIN: origin,
         AUTH_ENABLED: "false",
         DATABASE_URL: "",
+        CATALOG_MODE: "demo",
+        SANDBOX_ORDERS_ENABLED: "true",
     },
     stdio: "ignore",
 });
@@ -126,6 +128,31 @@ try {
     assert.equal(anonymousMutation.status, 401);
     assert.equal(anonymousMutation.headers.get("cache-control"), "no-store");
     console.log("PASS organization mutations reject anonymous callers");
+    for (const route of [
+        "/api/admin/sandbox-orders",
+        "/api/admin/sandbox-orders/fulfillment",
+    ]) {
+        const requestSandbox = (requestOrigin) =>
+            fetch(origin + route, {
+                method: "POST",
+                headers: {
+                    origin: requestOrigin,
+                    "content-type": "application/json",
+                },
+                body: "{}",
+            });
+        const anonymous = await requestSandbox(origin);
+        assert.equal(anonymous.status, 401, route);
+        assert.equal(anonymous.headers.get("cache-control"), "no-store");
+        assert.equal(
+            (await requestSandbox("https://unapproved.invalid")).status,
+            403,
+            route,
+        );
+    }
+    console.log(
+        "PASS sandbox order and fulfillment endpoints reject anonymous and foreign-origin requests",
+    );
     const anonymousAddresses = await fetch(origin + "/api/account/addresses");
     assert.equal(anonymousAddresses.status, 401);
     assert.equal(anonymousAddresses.headers.get("cache-control"), "no-store");
