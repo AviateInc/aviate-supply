@@ -33,3 +33,43 @@ jobs:
             - run: npm run check
             - run: npm run build
             - run: npm run test:auth-ui
+
+    full-stack:
+        name: Test full Compose stack
+        needs: verify
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        env:
+            COMPOSE_PROJECT_NAME: aviate-ci
+            SMOKE_ORIGIN: http://localhost:3000
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              with:
+                  node-version: "24"
+                  cache: npm
+            - run: npm ci --no-audit --no-fund
+            - run: npm exec -- playwright install --with-deps --only-shell chromium
+            - name: Create disposable fixtures and start Compose
+              run: |
+                  npm run auth:setup
+                  docker compose up --build -d
+            - name: Check database health and storefront
+              run: |
+                  health=$(curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --max-time 5 "$SMOKE_ORIGIN/api/health")
+                  jq -e '.database == "connected"' <<< "$health"
+                  node scripts/smoke.mjs
+            - run: npm run test:auth-browser
+            - name: Show stack diagnostics
+              if: failure()
+              run: |
+                  docker compose ps -a
+                  docker compose logs --no-color --tail=80 web migrate keycloak
+            - name: Remove disposable stack
+              if: always()
+              run: |
+                  if [ -f .env ]; then
+                      docker compose down --volumes
+                  fi
