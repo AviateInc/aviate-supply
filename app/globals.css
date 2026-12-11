@@ -2363,6 +2363,12 @@ body,
 .workspace-table thead {
     background: var(--surface);
 }
+.sandbox-order-id {
+    overflow-wrap: anywhere;
+}
+.sandbox-status {
+    text-transform: capitalize;
+}
 @media (max-width: 900px) {
     .workspace-layout {
         grid-template-columns: 1fr;

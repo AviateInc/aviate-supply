@@ -6,6 +6,7 @@ services:
         environment:
             APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
             CATALOG_MODE: demo
+            SANDBOX_ORDERS_ENABLED: ${SANDBOX_ORDERS_ENABLED:-false}
             DATABASE_URL: postgresql://supply@postgres:5432/aviate_supply
             PGPASSWORD: ${POSTGRES_PASSWORD:?Run npm run auth:setup first}
             REDIS_URL: redis://redis:6379

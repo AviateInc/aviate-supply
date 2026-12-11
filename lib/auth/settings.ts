@@ -10,15 +10,12 @@ export type AuthSettings = {
 
 const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-export function authSettings(
-    env: Record<string, string | undefined> = process.env,
-): AuthSettings | null {
+export function authSettings(env: Record<string, string | undefined> = process.env): AuthSettings | null {
     if (env.AUTH_ENABLED !== "true") return null;
 
     const required = (name: string) => {
         const value = env[name];
-        if (!value || value.startsWith("replace-"))
-            throw new Error(`Authentication configuration missing: ${name}`);
+        if (!value || value.startsWith("replace-")) throw new Error(`Authentication configuration missing: ${name}`);
         return value;
     };
 
@@ -27,43 +24,23 @@ export function authSettings(
     const allowHttp = env.KEYCLOAK_ALLOW_HTTP === "true";
 
     for (const url of [origin, issuer]) {
-        if (url.username || url.password || url.search || url.hash)
-            throw new Error("Invalid authentication URL");
-        if (
-            url.protocol !== "https:" &&
-            !(
-                allowHttp &&
-                url.protocol === "http:" &&
-                loopback.has(url.hostname)
-            )
-        ) {
-            throw new Error(
-                "Authentication requires HTTPS; HTTP is limited to explicitly enabled loopback development",
-            );
+        if (url.username || url.password || url.search || url.hash) throw new Error("Invalid authentication URL");
+        if (url.protocol !== "https:" && !(allowHttp && url.protocol === "http:" && loopback.has(url.hostname))) {
+            throw new Error("Authentication requires HTTPS; HTTP is limited to explicitly enabled loopback development");
         }
     }
 
-    if (origin.pathname !== "/")
-        throw new Error("APP_ORIGIN must not include a path");
+    if (origin.pathname !== "/") throw new Error("APP_ORIGIN must not include a path");
     const secret = required("AUTH_SECRET");
 
-    if (secret.length < 32)
-        throw new Error(
-            "AUTH_SECRET must contain at least 32 random characters",
-        );
+    if (secret.length < 32) throw new Error("AUTH_SECRET must contain at least 32 random characters");
+    
     let internalOrigin: string | undefined;
 
     if (env.KEYCLOAK_INTERNAL_ORIGIN) {
         const internal = new URL(env.KEYCLOAK_INTERNAL_ORIGIN);
 
-        if (
-            internal.username ||
-            internal.password ||
-            internal.pathname !== "/" ||
-            internal.search ||
-            internal.hash ||
-            !["https:", "http:"].includes(internal.protocol)
-        ) {
+        if (internal.username || internal.password || internal.pathname !== "/" || internal.search || internal.hash || !["https:", "http:"].includes(internal.protocol)) {
             throw new Error("Invalid internal identity origin");
         }
 
@@ -94,9 +71,11 @@ export const authReturnPaths = [
     "/account",
     "/admin",
     "/admin/organizations",
+    "/admin/sandbox-orders",
     "/invite",
     "/account/addresses",
 ] as const;
+
 export function safeReturnTo(value: unknown) {
     return authReturnPaths.find((path) => path === value) ?? "/account";
 }
@@ -105,9 +84,4 @@ export const sessionCookie = "aviate-session";
 export const flowCookie = "aviate-auth-flow";
 export const sessionLifetimeSeconds = 8 * 60 * 60;
 export const idleLifetimeSeconds = 30 * 60;
-export const cookieOptions = (settings: AuthSettings) => ({
-    httpOnly: true,
-    secure: settings.origin.startsWith("https:"),
-    sameSite: "lax" as const,
-    path: "/",
-});
+export const cookieOptions = (settings: AuthSettings) => ({ httpOnly: true, secure: settings.origin.startsWith("https:"), sameSite: "lax" as const, path: "/" });

@@ -6,6 +6,7 @@ export const staffPermissions = {
     fulfillment: ["workspace:view", "orders:read"],
     finance: ["workspace:view", "finance:read"],
     "platform-admin": [
+        "sandbox-orders:read",
         "sandbox-orders:create",
         "sandbox-orders:fulfill",
         "organizations:manage",
@@ -16,29 +17,19 @@ export const staffPermissions = {
         "finance:read",
     ],
 } as const;
-export type Permission =
-    (typeof staffPermissions)[keyof typeof staffPermissions][number];
+
+export type Permission = (typeof staffPermissions)[keyof typeof staffPermissions][number];
+
 export function can(session: AccountSession | null, permission: Permission) {
-    return (
-        session?.roles.some(
-            (role) =>
-                Object.prototype.hasOwnProperty.call(staffPermissions, role) &&
-                (
-                    staffPermissions[
-                        role as keyof typeof staffPermissions
-                    ] as readonly string[]
-                ).includes(permission),
-        ) === true
-    );
+    return (session?.roles.some((role) => Object.prototype.hasOwnProperty.call(staffPermissions, role) && (staffPermissions[ role as keyof typeof staffPermissions ] as readonly string[]).includes(permission)) === true);
 }
+
 export class AccessDenied extends Error {
     constructor() {
         super("Access denied");
     }
 }
-export function requirePermission(
-    session: AccountSession | null,
-    permission: Permission,
-) {
+
+export function requirePermission(session: AccountSession | null, permission: Permission) {
     if (!can(session, permission)) throw new AccessDenied();
 }

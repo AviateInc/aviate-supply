@@ -6,8 +6,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { ZodError } from "zod";
 import { AccessDenied } from "../lib/auth/permissions";
 import type { AccountSession, AuthDatabase } from "../lib/auth/session";
-import { recordSandboxFulfillment, SandboxFulfillmentNotFound } from "../lib/sandbox-fulfillment";
+import { nextSandboxFulfillmentStatuses, recordSandboxFulfillment, SandboxFulfillmentNotFound } from "../lib/sandbox-fulfillment";
 import { createSandboxOrder, SandboxOrderConflict } from "../lib/sandbox-orders";
+import { getSandboxOrder, listSandboxOrders } from "../lib/sandbox-order-workspace";
 
 test("sandbox intake snapshots an order and queues each supplier once, with scoped replay and atomic rollback", async (context) => {
     const pg = new PGlite();
@@ -26,12 +27,7 @@ test("sandbox intake snapshots an order and queues each supplier once, with scop
     const otherAddressId = randomUUID();
     
     const session = (id: string, role: string): AccountSession => ({
-        user: {
-            id,
-            name: "Fixture",
-            email: "fixture@example.invalid",
-            emailVerified: true,
-        },
+        user: { id, name: "Fixture", email: "fixture@example.invalid", emailVerified: true },
         roles: [role],
         organizations: [],
     });
@@ -44,11 +40,7 @@ test("sandbox intake snapshots an order and queues each supplier once, with scop
         addressId,
         addressRevision: 1,
         expectedSubtotalCents: 9264,
-        items: [
-            { id: "safety-glasses", quantity: 2, price: 0 },
-            { id: "work-gloves", quantity: 1 },
-            { id: "copy-paper", quantity: 1 },
-        ],
+        items: [ { id: "safety-glasses", quantity: 2, price: 0 }, { id: "work-gloves", quantity: 1 }, { id: "copy-paper", quantity: 1 }],
     };
 
     try {
@@ -129,6 +121,28 @@ test("sandbox intake snapshots an order and queues each supplier once, with scop
         assert.deepEqual(await counts(), { orders: 1, snapshots: 1, items: 3, jobs: 2 });
         const otherReceipt = await createSandboxOrder(otherAdmin, { ...command, addressId: otherAddressId }, database);
         assert.notEqual(otherReceipt.orderId, receipt.orderId);
+        await context.test("workspace searches sandbox orders and scopes detail to platform administrators", async () => {
+            const fulfillment = session(ownerId, "fulfillment");
+            await assert.rejects(() => listSandboxOrders(fulfillment, "", 1, database), AccessDenied);
+            await assert.rejects(() => getSandboxOrder(fulfillment, receipt.orderId, database), AccessDenied);
+            const all = await listSandboxOrders(admin, "", 1, database);
+            assert.equal(all.orders.length, 2);
+            const sku = await listSandboxOrders(admin, " demo-st-001 ", 1, database);
+            assert.equal(sku.orders.length, 2);
+            const id = await listSandboxOrders(admin, receipt.orderId.toUpperCase(), 1, database);
+            assert.deepEqual(id.orders.map((order) => order.id), [receipt.orderId]);
+            assert.deepEqual((await listSandboxOrders(admin, "%", 1, database)).orders, []);
+            assert.deepEqual((await listSandboxOrders(admin, "", 2, database)).orders, []);
+
+            const legacy = (await pg.query<{ id: string }>("SELECT id FROM orders WHERE idempotency_key = 'legacy'")).rows[0];
+            assert.equal(await getSandboxOrder(admin, legacy.id, database), null);
+            assert.equal(await getSandboxOrder(admin, "invalid", database), null);
+            const detail = await getSandboxOrder(admin, receipt.orderId, database);
+            assert.equal(detail?.lines.length, 3);
+            assert.equal(Object.hasOwn(detail!, "shipping_snapshot"), false);
+            assert.deepEqual(detail?.jobs.map(({ supplier, status, events }) => [supplier, status, events.length]), [ ["Grainger", "queued", 0], ["Staples", "queued", 0] ]);
+            assert.deepEqual(nextSandboxFulfillmentStatuses("queued"), ["acknowledged", "rejected"]);
+        });
         
         await context.test("queued suppliers advance independently and duplicate events preserve their original receipt", async () => {
                 const acknowledge = { orderId: receipt.orderId, supplier: "Grainger", eventId: randomUUID(), status: "acknowledged" };
@@ -156,6 +170,12 @@ test("sandbox intake snapshots an order and queues each supplier once, with scop
                 assert.equal(delivered.currentStatus, "delivered");
                 assert.equal(delivered.carrier, "Demo Carrier");
                 assert.equal(delivered.trackingNumber, "DEMO-001");
+                const workspace = await getSandboxOrder(admin, receipt.orderId, database);
+                assert.deepEqual(workspace?.jobs.map((job) => job.status), ["delivered", "rejected"]);
+                assert.deepEqual(workspace?.jobs[0].events.map((event) => event.status), ["delivered", "shipped", "acknowledged"]);
+                assert.equal(workspace?.jobs[0].events[0].actor, "Fixture");
+                assert.equal(workspace?.jobs[0].events[0].tracking_number, "DEMO-001");
+                assert.deepEqual(nextSandboxFulfillmentStatuses("delivered"), []);
                 assert.deepEqual(await record(acknowledge), { ...first, currentStatus: "delivered", replayed: true });
                 
                 await assert.rejects(() => record({ ...ship, trackingNumber: "DEMO-002" }), SandboxOrderConflict);
@@ -183,6 +203,7 @@ test("sandbox intake snapshots an order and queues each supplier once, with scop
         );
 
         await query("UPDATE app_users SET disabled_at=now() WHERE id=$1", [ ownerId ]);
+        await assert.rejects(() => listSandboxOrders(admin, "", 1, database), AccessDenied);
         await assert.rejects(() => createSandboxOrder(admin, command, database), AccessDenied);
         await assert.rejects(() => recordSandboxFulfillment(admin, { orderId: otherReceipt.orderId, supplier: "Grainger", eventId: randomUUID(), status: "acknowledged" }, database), AccessDenied);
     } finally {

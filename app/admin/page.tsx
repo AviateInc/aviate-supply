@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
+import { sandboxOrdersEnabled } from "@/lib/sandbox-orders";
 import WorkspaceFrame from "./workspace-frame";
 import AccountFrame from "../account-frame";
 
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Admin() {
     const session = await currentAccount();
+
     if (!session) redirect("/sign-in?returnTo=%2Fadmin");
     if (!can(session, "workspace:view")) {
         return (
@@ -27,6 +29,8 @@ export default async function Admin() {
             </AccountFrame>
         );
     }
+
+    const showSandbox = sandboxOrdersEnabled() && can(session, "sandbox-orders:read");
 
     return (
         <WorkspaceFrame session={session}>
@@ -69,12 +73,23 @@ export default async function Admin() {
 
                 {can(session, "orders:read") && (
                     <section className="account-card">
-                        <span className="workspace-status">Coming next</span>
                         <h2>Order operations</h2>
-                        <p>
-                            Order handling and fulfillment tools will appear
-                            here when available.
-                        </p>
+                        {showSandbox ? (
+                            <>
+                                <p>
+                                    Review demo orders and simulate supplier
+                                    fulfillment.
+                                </p>
+                                <Link
+                                    className="button navy"
+                                    href="/admin/sandbox-orders"
+                                >
+                                    View sandbox orders
+                                </Link>
+                            </>
+                        ) : (
+                            <p>Order tools are currently unavailable.</p>
+                        )}
                     </section>
                 )}
 

@@ -56,9 +56,13 @@ Live checkout returns HTTP 503 until payment, tax, shipping, authentication and 
 
 Apply the database migrations to a local test database. Set `CATALOG_MODE=demo` and `SANDBOX_ORDERS_ENABLED=true` in `.env.local` and restart the local app. Sign in as a platform administrator and save a synthetic shipping address. The same-origin endpoint `POST /api/admin/sandbox-orders` uses that session and accepts JSON with a new UUID `requestId`, your saved `addressId` and `addressRevision`, `expectedSubtotalCents`, and `items` containing demo product IDs and quantities. For example, two units of `safety-glasses` have a subtotal of `2490` cents.
 
+For Docker, set `SANDBOX_ORDERS_ENABLED=true` in `.env` and run `docker compose up --build -d web`. Compose uses the demo catalog. The feature is disabled by default.
+
 A successful request creates a sandbox order, shipping and line snapshots, and one pending sandbox fulfillment record per supplier in a single transaction. Retry with the same request ID and order details to get the original order back. There is no payment capture or supplier dispatch. The DOE and NASA JPL buyer PO endpoints and partner-specific workflows require their respective onboarding specifications.
 
 #### Simulate supplier updates
+
+Open **Sandbox orders** in the staff workspace at `/admin/sandbox-orders`. Search by order ID, SKU, product name or supplier. Open an order to see its saved lines, each supplier's current status and event history, and the available simulated updates. Use synthetic rejection reasons and tracking details.
 
 Use the same platform-admin session to send JSON via `POST /api/admin/sandbox-orders/fulfillment`. Start with the `orderId` from the order receipt and choose one of its queued suppliers. Send `orderId`, `supplier` (`Grainger` or `Staples`), a new UUID `eventId`, and the next `status`. Each supplier advances independently.
 

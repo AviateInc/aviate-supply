@@ -74,6 +74,10 @@ Signed-in personal carts now persist in PostgreSQL with owner/mode isolation, op
 
 Customers can now save, edit and remove account-owned U.S. addresses, choose default shipping/billing addresses and retain optional delivery instructions. Owner checks, format validation, stale-edit protection and metadata-only audit events are implemented. See [address-book.md](address-book.md). This advances the address-book portions of PAY-02 and CUST-05; postal validation, checkout selection, contact preferences and full acceptance remain open.
 
+## Sandbox order workspace checkpoint
+
+Platform administrators can search demo orders and see saved order lines, each supplier's status, tracking details and event history. The workspace supports simulated acknowledgments, rejections, shipments and deliveries. This advances ADM-03, OPS-01 and OPS-05. Live supplier dispatch, payment and PO states, holds, cancellations and reconciliation remain open. See the [internal order sandbox](../README.md#internal-order-sandbox).
+
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
 ### Aviate customer and staff identity

@@ -39,11 +39,12 @@ const eventSchema = z.discriminatedUnion("status", [
     }),
     z.strictObject({ ...job, status: z.literal("delivered") }),
 ]);
-type Status = z.infer<typeof eventSchema>["status"];
+export type SandboxFulfillmentStatus = z.infer<typeof eventSchema>["status"];
+export type SandboxSupplierStatus = SandboxFulfillmentStatus | "queued";
 type EventRow = {
     event_id: string;
     request_hash: string;
-    status: Status;
+    status: SandboxFulfillmentStatus;
     reason: string | null;
     carrier: string | null;
     tracking_number: string | null;
@@ -57,6 +58,12 @@ const previousStatus = {
     shipped: "acknowledged",
     delivered: "shipped",
 } as const;
+
+export function nextSandboxFulfillmentStatuses(status: SandboxSupplierStatus) {
+    return (Object.keys(previousStatus) as SandboxFulfillmentStatus[]).filter(
+        (next) => previousStatus[next] === status,
+    );
+}
 
 export class SandboxFulfillmentNotFound extends Error {}
 
