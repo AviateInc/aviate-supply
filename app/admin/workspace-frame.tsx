@@ -34,6 +34,11 @@ export default function WorkspaceFrame({
                                     Sandbox orders
                                 </Link>
                             )}
+                        {can(session, "platform-status:read") && (
+                            <Link href="/admin/platform-status">
+                                Platform status
+                            </Link>
+                        )}
                         <Link href="/account">Your account</Link>
                     </nav>
                     <p>Signed in as {session.user.name}</p>

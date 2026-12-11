@@ -61,3 +61,9 @@ The full-stack job starts the same Compose configuration used for local developm
 - While Keycloak was stopped, commerce health still reported a connected database. An existing Aviate session stayed valid within its token lifetime, and a separate anonymous browser remained signed out.
 - After Keycloak restarted, discovery returned the same issuer and the test identity retained its MFA enrollment. A fresh browser signed in with the fixture's password and a new TOTP code while the original web container stayed running.
 - The recovery project and its disposable volumes were removed. Integration worker recovery remains open until the durable worker and retry workflow exist.
+
+## Platform readiness verification — 2026-12-11
+
+- A standalone build reported `ready` with PostgreSQL, Redis, and Keycloak connected. The public `/api/ready` response contained only the aggregate status and used `Cache-Control: no-store`.
+- Test instances pointed at an unresponsive Redis socket returned HTTP 200 with `degraded`. An unresponsive Keycloak endpoint returned HTTP 503 with `unavailable`. Commerce database health stayed connected in both cases.
+- A browser run confirmed that platform administrators could see the dependency results and customers were denied access to that page. The full-stack CI job now requires a `ready` result before running the storefront smoke tests.

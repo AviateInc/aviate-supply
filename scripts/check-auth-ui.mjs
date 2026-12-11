@@ -36,6 +36,7 @@ const child = spawn(process.execPath, ["server.js"], {
         APP_ORIGIN: origin,
         AUTH_ENABLED: "false",
         DATABASE_URL: "",
+        REDIS_URL: "",
         CATALOG_MODE: "demo",
         SANDBOX_ORDERS_ENABLED: "true",
     },
@@ -69,6 +70,13 @@ try {
     }
 
     assert.ok(ready, "temporary application server must start");
+    const readiness = await fetch(origin + "/api/ready");
+    assert.equal(readiness.status, 503);
+    assert.equal(readiness.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await readiness.json(), { status: "unavailable" });
+    console.log(
+        "PASS readiness reports only aggregate status when a required database is missing",
+    );
     let response = await fetch(origin + "/sign-in");
     assert.equal(response.status, 200);
     const html = await response.text();
@@ -89,6 +97,7 @@ try {
     for (const route of [
         "/admin",
         "/admin/organizations",
+        "/admin/platform-status",
         "/account/addresses",
         "/admin/organizations/00000000-0000-0000-0000-000000000001",
         "/account/organizations/00000000-0000-0000-0000-000000000001",

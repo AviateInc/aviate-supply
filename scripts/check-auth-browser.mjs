@@ -329,6 +329,8 @@ try {
     await heading(customerPage, "Staff access required");
     await customerPage.goto(new URL("/admin/organizations", app).href);
     await heading(customerPage, "Organization access required");
+    await customerPage.goto(new URL("/admin/platform-status", app).href);
+    await heading(customerPage, "404");
     await logout(customerPage);
 
     console.log(
@@ -346,6 +348,21 @@ try {
         .click();
     await heading(operatorPage, "Ready for the work ahead.");
     await operatorPage
+        .getByRole("link", { name: "Platform status", exact: true })
+        .click();
+    await heading(operatorPage, "Platform status");
+    for (const service of ["PostgreSQL", "Keycloak"]) {
+        await operatorPage
+            .getByRole("row", { name: `${service} Available`, exact: true })
+            .waitFor({ state: "visible" });
+    }
+    await operatorPage
+        .getByRole("rowheader", { name: "Redis", exact: true })
+        .waitFor({ state: "visible" });
+    await operatorPage
+        .getByRole("link", { name: "Workspace overview", exact: true })
+        .click();
+    await operatorPage
         .getByRole("link", { name: "View organizations", exact: true })
         .click();
     await heading(operatorPage, "Organizations");
@@ -353,7 +370,7 @@ try {
     await logout(operatorPage);
 
     console.log(
-        "PASS desktop viewport: administrator enrolls MFA, sees workspace and organization controls, and signs out",
+        "PASS desktop viewport: administrator enrolls MFA, sees platform status and organization controls, and signs out",
     );
     stage = "administrator repeat login with OTP";
 

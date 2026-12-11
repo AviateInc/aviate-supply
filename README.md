@@ -105,6 +105,10 @@ The GitHub Actions CI workflow runs on pull requests to `main` and pushes to `ma
 
 After those checks pass, CI starts a disposable full Compose stack. It checks commerce PostgreSQL health, runs the storefront smoke tests, exercises Keycloak sign-in and MFA in Chromium, and rehearses restoring both PostgreSQL databases. The job uses generated local credentials and removes the containers and volumes at the end. The app runs on the runner's loopback address during the job. It has no hosted preview URL.
 
+### Platform readiness
+
+Platform administrators can open **Platform status** from the staff workspace to see PostgreSQL, Redis, and Keycloak checks and when the checks last ran. The unauthenticated `/api/ready` endpoint returns only the overall status. It returns HTTP 200 for `ready` or `degraded`, and HTTP 503 when PostgreSQL or Keycloak cannot meet the app's configured requirements. A Redis outage is degraded because catalog reads can fall back to PostgreSQL. Both views reuse probe results for up to five seconds. The existing `/api/health` endpoint continues to report commerce database connectivity.
+
 ### Local development origins
 
 The development server accepts `localhost` and explicitly permits `127.0.0.1` for Next.js client resources. Without the latter, Next.js can serve the page while rejecting JavaScript with HTTP 403, leaving controls such as the theme switch inactive. Restart the dev server after changing this configuration and reload the page.

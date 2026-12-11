@@ -48,6 +48,11 @@ test("staff permissions deny unknown roles and separate organization roles from 
     assert.equal(can(account(["catalog"]), "organizations:read"), false);
     assert.equal(can(account(["finance"]), "orders:read"), false);
     assert.equal(can(account(["support"]), "organizations:read"), true);
+    assert.equal(can(account(["support"]), "platform-status:read"), false);
+    assert.equal(
+        can(account(["platform-admin"]), "platform-status:read"),
+        true,
+    );
     assert.equal(can(account(["platform-admin"]), "finance:read"), true);
 });
 
@@ -56,6 +61,7 @@ test("staff sign-in return paths are explicitly allowed while external and arbit
         "/admin",
         "/admin/organizations",
         "/admin/sandbox-orders",
+        "/admin/platform-status",
     ])
         assert.equal(safeReturnTo(target), target);
     for (const target of [
