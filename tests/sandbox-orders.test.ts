@@ -145,60 +145,59 @@ test("sandbox intake snapshots an order and queues each supplier once, with scop
         });
         
         await context.test("queued suppliers advance independently and duplicate events preserve their original receipt", async () => {
-                const acknowledge = { orderId: receipt.orderId, supplier: "Grainger", eventId: randomUUID(), status: "acknowledged" };
-                const ship = { ...acknowledge, eventId: randomUUID(), status: "shipped", carrier: "Demo Carrier", trackingNumber: "DEMO-001" };
-                const deliver = { ...acknowledge, eventId: randomUUID(), status: "delivered" };
-                const reject = { ...acknowledge, supplier: "Staples", eventId: randomUUID(), status: "rejected", reason: "Demo inventory unavailable" };
-                const record = (input: unknown) => recordSandboxFulfillment(admin, input, database);
-                await assert.rejects(() => recordSandboxFulfillment(session(ownerId, "fulfillment"), acknowledge, database), AccessDenied);
-                const legacy = (await pg.query<{ id: string }>("SELECT id FROM orders WHERE idempotency_key = 'legacy'")).rows[0];
-                await assert.rejects(() => record({ ...acknowledge, orderId: legacy.id }), SandboxFulfillmentNotFound);
-                await assert.rejects(() => record({ ...reject, reason: "Demo\0inventory" }), ZodError);
-                await assert.rejects(() => record(ship), SandboxOrderConflict);
-                const first = await record(acknowledge);
+            const acknowledge = { orderId: receipt.orderId, supplier: "Grainger", eventId: randomUUID(), status: "acknowledged" };
+            const ship = { ...acknowledge, eventId: randomUUID(), status: "shipped", carrier: "Demo Carrier", trackingNumber: "DEMO-001" };
+            const deliver = { ...acknowledge, eventId: randomUUID(), status: "delivered" };
+            const reject = { ...acknowledge, supplier: "Staples", eventId: randomUUID(), status: "rejected", reason: "Demo inventory unavailable" };
+            const record = (input: unknown) => recordSandboxFulfillment(admin, input, database);
+            await assert.rejects(() => recordSandboxFulfillment(session(ownerId, "fulfillment"), acknowledge, database), AccessDenied);
+            const legacy = (await pg.query<{ id: string }>("SELECT id FROM orders WHERE idempotency_key = 'legacy'")).rows[0];
+            await assert.rejects(() => record({ ...acknowledge, orderId: legacy.id }), SandboxFulfillmentNotFound);
+            await assert.rejects(() => record({ ...reject, reason: "Demo\0inventory" }), ZodError);
+            await assert.rejects(() => record(ship), SandboxOrderConflict);
+            const first = await record(acknowledge);
 
-                assert.equal(first.currentStatus, "acknowledged");
-                assert.equal(first.replayed, false);
-                assert.equal((await record(reject)).reason, reject.reason);
+            assert.equal(first.currentStatus, "acknowledged");
+            assert.equal(first.replayed, false);
+            assert.equal((await record(reject)).reason, reject.reason);
 
-                await assert.rejects(() => record({ ...ship, supplier: "Staples" }), SandboxOrderConflict);
-                await assert.rejects(() => record(deliver), SandboxOrderConflict);
-                await assert.rejects(() => record({ ...ship, eventId: acknowledge.eventId }), SandboxOrderConflict);
+            await assert.rejects(() => record({ ...ship, supplier: "Staples" }), SandboxOrderConflict);
+            await assert.rejects(() => record(deliver), SandboxOrderConflict);
+            await assert.rejects(() => record({ ...ship, eventId: acknowledge.eventId }), SandboxOrderConflict);
 
-                assert.equal((await record(ship)).trackingNumber, "DEMO-001");
-                const delivered = await record(deliver);
-                assert.equal(delivered.currentStatus, "delivered");
-                assert.equal(delivered.carrier, "Demo Carrier");
-                assert.equal(delivered.trackingNumber, "DEMO-001");
-                const workspace = await getSandboxOrder(admin, receipt.orderId, database);
-                assert.deepEqual(workspace?.jobs.map((job) => job.status), ["delivered", "rejected"]);
-                assert.deepEqual(workspace?.jobs[0].events.map((event) => event.status), ["delivered", "shipped", "acknowledged"]);
-                assert.equal(workspace?.jobs[0].events[0].actor, "Fixture");
-                assert.equal(workspace?.jobs[0].events[0].tracking_number, "DEMO-001");
-                assert.deepEqual(nextSandboxFulfillmentStatuses("delivered"), []);
-                assert.deepEqual(await record(acknowledge), { ...first, currentStatus: "delivered", replayed: true });
+            assert.equal((await record(ship)).trackingNumber, "DEMO-001");
+            const delivered = await record(deliver);
+            assert.equal(delivered.currentStatus, "delivered");
+            assert.equal(delivered.carrier, "Demo Carrier");
+            assert.equal(delivered.trackingNumber, "DEMO-001");
+            const workspace = await getSandboxOrder(admin, receipt.orderId, database);
+            assert.deepEqual(workspace?.jobs.map((job) => job.status), ["delivered", "rejected"]);
+            assert.deepEqual(workspace?.jobs[0].events.map((event) => event.status), ["delivered", "shipped", "acknowledged"]);
+            assert.equal(workspace?.jobs[0].events[0].actor, "Fixture");
+            assert.equal(workspace?.jobs[0].events[0].tracking_number, "DEMO-001");
+            assert.deepEqual(nextSandboxFulfillmentStatuses("delivered"), []);
+            assert.deepEqual(await record(acknowledge), { ...first, currentStatus: "delivered", replayed: true });
+            
+            await assert.rejects(() => record({ ...ship, trackingNumber: "DEMO-002" }), SandboxOrderConflict);
+            await assert.rejects(() => record({ ...deliver, eventId: randomUUID() }), SandboxOrderConflict);
                 
-                await assert.rejects(() => record({ ...ship, trackingNumber: "DEMO-002" }), SandboxOrderConflict);
-                await assert.rejects(() => record({ ...deliver, eventId: randomUUID() }), SandboxOrderConflict);
-                
-                assert.deepEqual((await query("SELECT supplier,status,actor_id FROM sandbox_fulfillment_events WHERE order_id=$1 ORDER BY sequence", [receipt.orderId])).rows, [{
-                        supplier: "Grainger",
-                        status: "acknowledged",
-                        actor_id: ownerId,
-                    }, {
-                        supplier: "Staples",
-                        status: "rejected",
-                        actor_id: ownerId,
-                    }, {
-                        supplier: "Grainger",
-                        status: "shipped",
-                        actor_id: ownerId,
-                    }, {
-                        supplier: "Grainger",
-                        status: "delivered",
-                        actor_id: ownerId,
-                    }],
-                );
+            assert.deepEqual((await query("SELECT supplier,status,actor_id FROM sandbox_fulfillment_events WHERE order_id=$1 ORDER BY sequence", [receipt.orderId])).rows, [{
+                    supplier: "Grainger",
+                    status: "acknowledged",
+                    actor_id: ownerId,
+                }, {
+                    supplier: "Staples",
+                    status: "rejected",
+                    actor_id: ownerId,
+                }, {
+                    supplier: "Grainger",
+                    status: "shipped",
+                    actor_id: ownerId,
+                }, {
+                    supplier: "Grainger",
+                    status: "delivered",
+                    actor_id: ownerId,
+                }]);
             },
         );
 
