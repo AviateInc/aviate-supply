@@ -94,6 +94,7 @@ test("live keyset pages pass the former 200 row cap and preserve filter and sort
         for (const migration of [
             "001-foundation.sql",
             "011-catalog-browsing.sql",
+            "012-catalog-search-document.sql",
         ]) {
             await pg.exec(
                 await readFile(

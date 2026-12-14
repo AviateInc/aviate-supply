@@ -72,4 +72,32 @@ The full-stack job starts the same Compose configuration used for local developm
 
 - The local Docker storefront displayed 2,000,000 generated listings in pages of 24, with eight cards on page 83,334. The demo used the original artwork and left the PostgreSQL product table empty.
 - Chromium at a mobile viewport verified next-page navigation, a direct jump to the last page, exact SKU search, supplier filtering, price sorting, and cart persistence after returning to the first page and reloading. The HTTP checks verified that checkout prices a generated item by ID.
-- The catalog migration applied to local PostgreSQL. The live-catalog integration test paged through 259 active records with indexed search and stable sort boundaries. Live supplier catalog load and performance testing remain open.
+- The catalog migration applied to local PostgreSQL. The live-catalog integration test paged through 259 active records with indexed search and stable sort boundaries.
+
+## PostgreSQL storefront load test — 2026-12-14
+
+With Docker running, build the standalone storefront and run the benchmark from the repository root.
+
+```sh
+npm run build
+npm run test:catalog-load
+```
+
+The benchmark starts a disposable PostgreSQL 17 container with a six-CPU limit and a 1,152 MiB memory limit. It inserts two million synthetic listings based on the existing demo products, applies the catalog indexes, and verifies the row count. A standalone Next.js storefront serves live-mode requests on loopback with Redis disabled. The benchmark removes its temporary app process and database container when it finishes.
+
+The first run exposed PostgreSQL statement timeouts on exact SKU and popular price-sorted searches. For a selective keyword search, p95 was 4,310 ms. PostgreSQL was walking the display-order index to look for matches. The catalog now finds matching IDs and sort values through separate full-text and SKU-prefix scans before sorting and loading the product cards. Migration `012` rewrites the products table to populate the stored search document, which PostgreSQL uses when it needs to recheck full-text matches. Unfiltered browsing uses the keyset indexes.
+
+In the 768 MiB trials, the broad price-sorted search passed its warm-up but hit the five-second PostgreSQL statement timeout on all 40 requests at eight-way concurrency, with both two- and six-CPU limits. Exact SKU search had a p95 of 24 ms with two CPUs. Following those trials, the query was changed to sort candidate keys directly, avoiding the materialized intermediate result, and the memory limit was raised to 1,152 MiB.
+
+The final run used eight concurrent requests and 40 measured requests per scenario after a warm-up. The product table and its indexes occupied 1,611 MiB. Latency covers the full HTML response. Percentiles cover successful requests.
+
+| Storefront scenario            | Successful | p50      | p95      |
+| ------------------------------ | ---------- | -------- | -------- |
+| First page                     | 40/40      | 40 ms    | 73 ms    |
+| Exact SKU                      | 40/40      | 23 ms    | 26 ms    |
+| Selective keyword search       | 40/40      | 33 ms    | 35 ms    |
+| No results                     | 40/40      | 18 ms    | 21 ms    |
+| Popular search sorted by price | 8/40       | 2,680 ms | 2,682 ms |
+| Deep cursor page               | 40/40      | 37 ms    | 51 ms    |
+
+The popular price-sorted search hit the five-second database timeout on 32 requests. The benchmark exits with a failure when any measured request fails. Broad-search performance and production acceptance remain open under LIVE-07.

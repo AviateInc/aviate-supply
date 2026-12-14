@@ -80,24 +80,38 @@ export async function queryLivePage(
         where.push(`category=${bind(filters.category)}`);
     if (filters.supplier !== allSuppliers)
         where.push(`supplier=${bind(filters.supplier)}`);
-    if (filters.q) {
-        const search = bind(filters.q);
-        const sku = bind(
-            filters.q.toLowerCase().replace(/[\\%_]/g, "\\$&") + "%",
-        );
-        where.push(`(to_tsvector('simple',name || ' ' || brand || ' ' || category || ' ' || supplier || ' ' || sku)
-            @@ plainto_tsquery('simple',${search}) OR lower(sku) LIKE ${sku})`);
-    }
     if (boundary)
         where.push(
             `(${sortColumn},id) ${descending ? "<" : ">"} (${bind(boundary.value)},${bind(boundary.id)})`,
         );
 
-    const { rows } = await database.query<ProductRow>(
-        `SELECT ${productColumns} FROM products WHERE ${where.join(" AND ")}
-         ORDER BY ${sortColumn} ${direction},id ${direction} LIMIT ${catalogPageSize + 1}`,
-        params,
-    );
+    const order = `${sortColumn} ${direction},id ${direction}`;
+    const limit = catalogPageSize + 1;
+    const predicate = where.join(" AND ");
+    let sql = `SELECT ${productColumns} FROM products WHERE ${predicate}
+               ORDER BY ${order} LIMIT ${limit}`;
+    if (filters.q) {
+        const search = bind(filters.q);
+        const sku = bind(
+            filters.q.toLowerCase().replace(/[\\%_]/g, "\\$&") + "%",
+        );
+        const textMatch = `search_document @@ plainto_tsquery('simple',${search})`;
+        // Use a value-preserving expression so PostgreSQL sorts the matches
+        // instead of walking the catalog's display-order index for rare terms.
+        const searchSort =
+            sortColumn === "name" ? "name || ''" : "price_cents + 0";
+        sql = `WITH page AS (
+                   SELECT id FROM (
+                       SELECT id,${sortColumn} FROM products WHERE ${predicate} AND ${textMatch}
+                       UNION ALL
+                       SELECT id,${sortColumn} FROM products WHERE ${predicate}
+                         AND lower(sku) LIKE ${sku} AND (${textMatch}) IS NOT TRUE
+                   ) AS matches
+                   ORDER BY ${searchSort} ${direction},id ${direction} LIMIT ${limit}
+               )
+               SELECT ${productColumns} FROM products JOIN page USING (id) ORDER BY ${order}`;
+    }
+    const { rows } = await database.query<ProductRow>(sql, params);
     const page = rows.slice(0, catalogPageSize);
     if (reverse) page.reverse();
     const first = page[0];
