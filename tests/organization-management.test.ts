@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
+import { createTestPostgres } from "./support/postgres";
 import {
     changeOrganization,
     managedOrganization,
@@ -13,7 +13,7 @@ import { businessAccount } from "../lib/organizations";
 import type { AuthDatabase, AccountSession } from "../lib/auth/session";
 
 test("organization management is atomic, audited, replay-safe and cannot grant platform roles", async () => {
-    const pg = new PGlite();
+    const pg = createTestPostgres();
     let failAudit = false;
     const query = async (text: string, values?: unknown[]) => {
         if (

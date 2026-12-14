@@ -100,4 +100,19 @@ The final run used eight concurrent requests and 40 measured requests per scenar
 | Popular search sorted by price | 8/40       | 2,680 ms | 2,682 ms |
 | Deep cursor page               | 40/40      | 37 ms    | 51 ms    |
 
-The popular price-sorted search hit the five-second database timeout on 32 requests. The benchmark exits with a failure when any measured request fails. Broad-search performance and production acceptance remain open under LIVE-07.
+The popular price-sorted search hit the five-second database timeout on 32 requests in that run. The benchmark exits with a failure when any measured request fails.
+
+### Price-ordered search follow-up
+
+On the same fixture, `EXPLAIN (ANALYZE, BUFFERS)` showed the former query retrieving 250,000 matches and reading 117,803 table and index pages to return the first page. That plan took 3,830 ms. With a price-ordered GiST index, the full-text branch read 656 pages and returned the first 25 rows in 97 ms in an isolated query.
+
+Migration `013` installs PostgreSQL's `btree_gist` extension and builds the index on active products. Apply it before starting the updated web image. The migration builds the index in a regular transaction, which blocks writes to the products table during the build. The storefront still uses full-text and SKU-prefix matches with the same price and product-ID ordering.
+
+With the same two-million-row fixture, database limits, and eight-way concurrency, all 280 requests passed across seven scenarios. The price-sorted scenarios each verified the first SKU and the 24 rendered product cards. The product table and indexes occupied 1,823 MiB, up from 1,611 MiB. Redis remained disabled.
+
+| Price sort | Successful | p50   | p95   |
+| ---------- | ---------- | ----- | ----- |
+| Ascending  | 40/40      | 33 ms | 41 ms |
+| Descending | 40/40      | 30 ms | 32 ms |
+
+The first-page, deep cursor, exact SKU, selective keyword, and no-results scenarios each passed all 40 requests. Production workload targets and load testing of the other commerce journeys remain open under LIVE-07.

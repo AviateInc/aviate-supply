@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
+import { createTestPostgres } from "./support/postgres";
 import { changeOrganization } from "../lib/organization-management";
 import {
     createInvitation,
@@ -16,7 +16,7 @@ import { OrganizationConflict } from "../lib/organization-management";
 import type { AccountSession, AuthDatabase } from "../lib/auth/session";
 
 test("delegated organization administrators can manage only buyer/approver access in their own live scope", async () => {
-    const pg = new PGlite();
+    const pg = createTestPostgres();
     const query = async (text: string, values?: unknown[]) => {
         const r = await pg.query(text, values);
         return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length };

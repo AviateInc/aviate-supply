@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { createTestPostgres } from "./support/postgres";
 import { ZodError } from "zod";
 import { AccessDenied } from "../lib/auth/permissions";
 import type { AccountSession, AuthDatabase } from "../lib/auth/session";
@@ -21,7 +21,7 @@ import {
 } from "../lib/sandbox-order-workspace";
 
 test("sandbox intake snapshots an order and queues each supplier once, with scoped replay and atomic rollback", async (context) => {
-    const pg = new PGlite();
+    const pg = createTestPostgres();
     let failQueue = false;
 
     const query = async (text: string, values?: unknown[]) => {

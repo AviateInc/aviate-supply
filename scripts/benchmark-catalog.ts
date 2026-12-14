@@ -61,6 +61,7 @@ async function seed(database: Pool) {
     for (const migration of [
         "011-catalog-browsing.sql",
         "012-catalog-search-document.sql",
+        "013-catalog-price-search.sql",
     ]) {
         await database.query(
             await readFile(new URL(`db/${migration}`, root), "utf8"),
@@ -96,6 +97,13 @@ const scenarios = [
         name: "Popular search sorted by price",
         query: "?q=work+gloves&supplier=Grainger&sort=low",
         cards: catalogPageSize,
+        firstSku: "BENCH-0001604",
+    },
+    {
+        name: "Popular search sorted by descending price",
+        query: "?q=work+gloves&supplier=Grainger&sort=high",
+        cards: catalogPageSize,
+        firstSku: "BENCH-1997380",
     },
     {
         name: "Deep cursor page",
@@ -118,6 +126,11 @@ async function fetchPage(origin: string, scenario: (typeof scenarios)[number]) {
     );
     if (scenario.sku)
         assert.ok(html.includes(`class="product-sku">${scenario.sku}</span>`));
+    if (scenario.firstSku)
+        assert.equal(
+            html.match(/class="product-sku">([^<]+)/)?.[1],
+            scenario.firstSku,
+        );
     if (scenario.cards === 0) assert.ok(html.includes("No products found"));
     return performance.now() - started;
 }

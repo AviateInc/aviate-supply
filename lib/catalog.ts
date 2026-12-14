@@ -80,10 +80,16 @@ export async function queryLivePage(
         where.push(`category=${bind(filters.category)}`);
     if (filters.supplier !== allSuppliers)
         where.push(`supplier=${bind(filters.supplier)}`);
-    if (boundary)
+    if (boundary) {
+        const boundaryValue = bind(boundary.value);
         where.push(
-            `(${sortColumn},id) ${descending ? "<" : ">"} (${bind(boundary.value)},${bind(boundary.id)})`,
+            `(${sortColumn},id) ${descending ? "<" : ">"} (${boundaryValue},${bind(boundary.id)})`,
         );
+        if (filters.q && sortColumn === "price_cents")
+            where.push(
+                `price_cents ${descending ? "<=" : ">="} ${boundaryValue}`,
+            );
+    }
 
     const order = `${sortColumn} ${direction},id ${direction}`;
     const limit = catalogPageSize + 1;
@@ -96,17 +102,24 @@ export async function queryLivePage(
             filters.q.toLowerCase().replace(/[\\%_]/g, "\\$&") + "%",
         );
         const textMatch = `search_document @@ plainto_tsquery('simple',${search})`;
+        const textCandidates = `SELECT id,${sortColumn} FROM products WHERE ${predicate} AND ${textMatch}`;
+        const skuCandidates = `SELECT id,${sortColumn} FROM products WHERE ${predicate}
+                               AND lower(sku) LIKE ${sku} AND (${textMatch}) IS NOT TRUE`;
         // Use a value-preserving expression so PostgreSQL sorts the matches
         // instead of walking the catalog's display-order index for rare terms.
         const searchSort =
             sortColumn === "name" ? "name || ''" : "price_cents + 0";
-        sql = `WITH page AS (
-                   SELECT id FROM (
-                       SELECT id,${sortColumn} FROM products WHERE ${predicate} AND ${textMatch}
+        let matches = `${textCandidates} UNION ALL ${skuCandidates}`;
+        if (sortColumn === "price_cents") {
+            // Prices are nonnegative integers. Distance from the relevant end
+            // of the range gives the requested price order on the GiST index.
+            const anchor = descending ? 2_147_483_647 : 0;
+            matches = `(${textCandidates} ORDER BY price_cents <-> ${anchor},id ${direction} LIMIT ${limit})
                        UNION ALL
-                       SELECT id,${sortColumn} FROM products WHERE ${predicate}
-                         AND lower(sku) LIKE ${sku} AND (${textMatch}) IS NOT TRUE
-                   ) AS matches
+                       (${skuCandidates} ORDER BY ${searchSort} ${direction},id ${direction} LIMIT ${limit})`;
+        }
+        sql = `WITH page AS (
+                   SELECT id FROM (${matches}) AS matches
                    ORDER BY ${searchSort} ${direction},id ${direction} LIMIT ${limit}
                )
                SELECT ${productColumns} FROM products JOIN page USING (id) ORDER BY ${order}`;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
+import { createTestPostgres } from "./support/postgres";
 import { addressFields } from "../lib/address-fields";
 import {
     changeAddress,
@@ -62,7 +62,7 @@ test("address validation enforces supported formats and permits only the safe ad
     );
 });
 test("addresses isolate owners, serialize defaults, reject stale edits and roll back when metadata auditing fails", async () => {
-    const pg = new PGlite();
+    const pg = createTestPostgres();
     let failAudit = false;
     const query = async (text: string, values?: unknown[]) => {
         if (failAudit && text.startsWith("INSERT INTO account_address_events"))

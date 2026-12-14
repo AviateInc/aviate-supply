@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
+import { createTestPostgres } from "./support/postgres";
 import {
     readSavedCart,
     changeSavedCart,
@@ -13,7 +13,7 @@ import { demoProducts } from "../lib/products";
 import type { AuthDatabase, AccountSession } from "../lib/auth/session";
 
 test("account carts isolate owners/modes, reject stale revisions and preserve unavailable lines", async () => {
-    const pg = new PGlite();
+    const pg = createTestPostgres();
     let failReceipt = false;
     const query = async (text: string, values?: unknown[]) => {
         if (failReceipt && text.startsWith("INSERT INTO account_cart_merges"))

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { randomUUID, createHash } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
+import { createTestPostgres } from "./support/postgres";
 import {
     createInvitation,
     previewInvitation,
@@ -27,7 +27,7 @@ test("invitation returns are limited to the static acceptance page", () => {
 });
 
 test("invitations enforce hash storage, permissions, verified identity, expiry, revocation, single acceptance and atomic auditing", async () => {
-    const pg = new PGlite();
+    const pg = createTestPostgres();
     let failAudit = false;
     const query = async (text: string, values?: unknown[]) => {
         if (

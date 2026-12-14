@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { createTestPostgres } from "./support/postgres";
 import { queryLivePage } from "../lib/catalog";
 import { readCatalogQuery, catalogPageSize } from "../lib/catalog-query";
 import { demoCatalogPage, demoProductsById } from "../lib/demo-catalog";
@@ -85,7 +85,7 @@ test("demo filtering and sorting cover the full collection and exact generated S
 });
 
 test("live keyset pages pass the former 200 row cap and preserve filter and sort boundaries", async () => {
-    const pg = new PGlite();
+    const pg = createTestPostgres();
     const database = { query: pg.query.bind(pg) } as Pick<
         AuthDatabase,
         "query"
@@ -95,6 +95,7 @@ test("live keyset pages pass the former 200 row cap and preserve filter and sort
             "001-foundation.sql",
             "011-catalog-browsing.sql",
             "012-catalog-search-document.sql",
+            "013-catalog-price-search.sql",
         ]) {
             await pg.exec(
                 await readFile(
@@ -138,12 +139,26 @@ test("live keyset pages pass the former 200 row cap and preserve filter and sort
             previous.products.map((product) => product.id),
             seen.slice(-43, -19),
         );
-        const sku = await queryLivePage(
-            { ...defaultFilters, q: "fixture-25" },
+        const ascending = await queryLivePage(
+            { ...filters, sort: "low" },
             {},
             database,
         );
-        assert.equal(sku.products.length, 10);
+        assert.deepEqual(
+            ascending.products.map((product) => product.id),
+            seen.slice(-catalogPageSize).reverse(),
+        );
+        await pg.exec(`UPDATE products SET name='Fixture-25 gloves'
+            WHERE id IN ('fixture-001','fixture-250')`);
+        const sku = await queryLivePage(
+            { ...defaultFilters, q: "fixture-25", sort: "low" },
+            {},
+            database,
+        );
+        assert.deepEqual(
+            sku.products.map((product) => product.id),
+            ["fixture-001", ...seen.slice(0, 10).reverse()],
+        );
     } finally {
         await pg.close();
     }
