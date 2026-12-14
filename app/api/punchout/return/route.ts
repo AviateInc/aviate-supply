@@ -1,6 +1,6 @@
 import { punchoutSession } from "@/lib/punchout";
-import { priceCart } from "@/lib/cart";
-import { getCatalog } from "@/lib/catalog";
+import { cartSchema, priceCart } from "@/lib/cart";
+import { cartProducts } from "@/lib/catalog";
 import { orderMessage } from "@/lib/cxml";
 import { readBody, sameOrigin } from "@/lib/http";
 
@@ -21,9 +21,12 @@ export async function POST(request: Request) {
                 { status: 401 },
             );
 
-        const { items } = JSON.parse(await readBody(request, 32_000));
-        const catalog = await getCatalog();
-        const cart = priceCart(items, catalog.products);
+        const body = JSON.parse(await readBody(request, 32_000));
+        const items = cartSchema.parse(body.items);
+        const cart = priceCart(
+            items,
+            await cartProducts(items.map((item) => item.id)),
+        );
         const xml = orderMessage(
             session.buyer_cookie,
             cart.lines.map((l) => ({

@@ -4,7 +4,8 @@ import { AccessDenied, requirePermission } from "./auth/permissions";
 import type { AccountSession, AuthDatabase } from "./auth/session";
 import { cartSchema, priceCart } from "./cart";
 import { db } from "./db";
-import { demoProducts, type Product } from "./products";
+import { demoProductsById } from "./demo-catalog";
+import type { Product } from "./products";
 
 const orderCommand = z
     .object({
@@ -103,12 +104,12 @@ export async function createSandboxOrder(
                 "The shipping address is unavailable or changed. Review it and try again.",
             );
 
-        const products = new Set(demoProducts.map((product) => product.id));
-        if (sortedItems.some((item) => !products.has(item.id)))
+        const products = demoProductsById(sortedItems.map((item) => item.id));
+        if (products.length !== sortedItems.length)
             throw new SandboxOrderConflict(
                 "One or more items are unavailable in the sandbox catalog.",
             );
-        const { lines, subtotalCents } = priceCart(sortedItems, demoProducts);
+        const { lines, subtotalCents } = priceCart(sortedItems, products);
         if (subtotalCents !== expectedSubtotalCents)
             throw new SandboxOrderConflict(
                 "The subtotal changed. Review the current prices and try again.",

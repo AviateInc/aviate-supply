@@ -1,6 +1,15 @@
 import { createClient } from "redis";
 import { db } from "./db";
-import { demoProducts, type Product } from "./products";
+import type { AuthDatabase } from "./auth/session";
+import {
+    allCategories,
+    allSuppliers,
+    catalogPageSize,
+    type CatalogFilters,
+    type CatalogPosition,
+} from "./catalog-query";
+import { demoCatalogPage, demoProductsById } from "./demo-catalog";
+import type { Product } from "./products";
 
 let redis: ReturnType<typeof createClient> | undefined;
 let connecting: Promise<void> | undefined;
@@ -25,72 +34,132 @@ async function cache() {
     return redis;
 }
 
-export async function getCatalog(): Promise<{
+type ProductRow = Omit<Product, "price"> & { price_cents: number };
+const productColumns =
+    "id,sku,name,brand,supplier,category,price_cents,unit,art,color,description";
+const toProduct = ({ price_cents, ...row }: ProductRow): Product => ({
+    ...row,
+    price: price_cents / 100,
+});
+
+type LivePage = {
     products: Product[];
-    mode: "demo" | "live";
-}> {
-    if (process.env.CATALOG_MODE !== "live")
-        return { products: demoProducts, mode: "demo" };
+    next?: CatalogPosition;
+    previous?: CatalogPosition;
+};
+export type CatalogPage =
+    | ({ mode: "demo" } & ReturnType<typeof demoCatalogPage>)
+    | ({ mode: "live" } & LivePage);
 
-    // Cache public catalog only. Customer-specific prices must never share this key.
-    const key = "catalog:public:usd:v1";
+export async function queryLivePage(
+    filters: CatalogFilters,
+    position: CatalogPosition,
+    database: Pick<AuthDatabase, "query"> = db(),
+): Promise<LivePage> {
+    const sortColumn =
+        filters.sort === "low" || filters.sort === "high"
+            ? "price_cents"
+            : "name";
+    const cursor = position.after ?? position.before;
+    const boundary =
+        cursor &&
+        (
+            await database.query<{ id: string; value: number | string }>(
+                `SELECT id,${sortColumn} AS value FROM products WHERE id=$1 AND active=true`,
+                [cursor],
+            )
+        ).rows[0];
+    const reverse = Boolean(position.before && boundary);
+    const descending = (filters.sort === "high") !== reverse;
+    const direction = descending ? "DESC" : "ASC";
+    const params: (string | number)[] = [];
+    const bind = (value: string | number) => `$${params.push(value)}`;
+    const where = ["active=true"];
 
-    try {
-        const client = await cache();
-        const hit = await client?.get(key);
-        if (hit) return { products: JSON.parse(hit), mode: "live" };
-    } catch {
-        /* PostgreSQL remains authoritative. */
+    if (filters.category !== allCategories)
+        where.push(`category=${bind(filters.category)}`);
+    if (filters.supplier !== allSuppliers)
+        where.push(`supplier=${bind(filters.supplier)}`);
+    if (filters.q) {
+        const search = bind(filters.q);
+        const sku = bind(
+            filters.q.toLowerCase().replace(/[\\%_]/g, "\\$&") + "%",
+        );
+        where.push(`(to_tsvector('simple',name || ' ' || brand || ' ' || category || ' ' || supplier || ' ' || sku)
+            @@ plainto_tsquery('simple',${search}) OR lower(sku) LIKE ${sku})`);
     }
+    if (boundary)
+        where.push(
+            `(${sortColumn},id) ${descending ? "<" : ">"} (${bind(boundary.value)},${bind(boundary.id)})`,
+        );
 
-    const result = await db().query(
-        "SELECT id, sku, name, brand, supplier, category, price_cents, unit, art, color, description FROM products WHERE active = true ORDER BY name LIMIT 200",
+    const { rows } = await database.query<ProductRow>(
+        `SELECT ${productColumns} FROM products WHERE ${where.join(" AND ")}
+         ORDER BY ${sortColumn} ${direction},id ${direction} LIMIT ${catalogPageSize + 1}`,
+        params,
     );
+    const page = rows.slice(0, catalogPageSize);
+    if (reverse) page.reverse();
+    const first = page[0];
+    const last = page.at(-1);
+    const hasMore = rows.length > catalogPageSize;
+    return {
+        products: page.map(toProduct),
+        previous:
+            first && (reverse ? hasMore : boundary)
+                ? { before: first.id }
+                : undefined,
+        next: last && (reverse || hasMore) ? { after: last.id } : undefined,
+    };
+}
 
-    const products = result.rows.map((row) => ({
-        id: row.id,
-        sku: row.sku,
-        name: row.name,
-        brand: row.brand,
-        supplier: row.supplier,
-        category: row.category,
-        price: row.price_cents / 100,
-        unit: row.unit,
-        art: row.art,
-        color: row.color,
-        description: row.description,
-    })) as Product[];
+export async function getCatalogPage(
+    filters: CatalogFilters,
+    position: CatalogPosition,
+): Promise<CatalogPage> {
+    if (process.env.CATALOG_MODE !== "live")
+        return {
+            mode: "demo",
+            ...demoCatalogPage(filters, position.page ?? 1),
+        };
 
-    try {
-        const client = await cache();
-        await client?.set(key, JSON.stringify(products), { EX: 60 });
-    } catch {
-        /* A cache outage must not fail the catalog. */
+    // Cache only the first unfiltered public page, never account prices or arbitrary searches.
+    const cacheable =
+        !filters.q &&
+        filters.category === allCategories &&
+        filters.supplier === allSuppliers &&
+        filters.sort === "featured" &&
+        !position.after &&
+        !position.before;
+    const key = "catalog:public:usd:v2:first";
+    if (cacheable) {
+        try {
+            const client = await cache();
+            const hit = await client?.get(key);
+            if (hit) return { mode: "live", ...(JSON.parse(hit) as LivePage) };
+        } catch {
+            /* PostgreSQL remains authoritative. */
+        }
     }
-
-    return { products, mode: "live" };
+    const page = await queryLivePage(filters, position);
+    if (cacheable) {
+        try {
+            const client = await cache();
+            await client?.set(key, JSON.stringify(page), { EX: 60 });
+        } catch {
+            /* A cache outage must not fail the catalog. */
+        }
+    }
+    return { mode: "live", ...page };
 }
 
 export async function cartProducts(ids: string[]): Promise<Product[]> {
     if (!ids.length) return [];
-    if (process.env.CATALOG_MODE !== "live")
-        return demoProducts.filter((product) => ids.includes(product.id));
+    if (process.env.CATALOG_MODE !== "live") return demoProductsById(ids);
 
-    const result = await db().query(
-        "SELECT id,sku,name,brand,supplier,category,price_cents,unit,art,color,description FROM products WHERE active=true AND id=ANY($1::text[])",
+    const result = await db().query<ProductRow>(
+        `SELECT ${productColumns} FROM products WHERE active=true AND id=ANY($1::text[])`,
         [ids],
     );
-    return result.rows.map((row) => ({
-        id: row.id,
-        sku: row.sku,
-        name: row.name,
-        brand: row.brand,
-        supplier: row.supplier,
-        category: row.category,
-        price: row.price_cents / 100,
-        unit: row.unit,
-        art: row.art,
-        color: row.color,
-        description: row.description,
-    })) as Product[];
+    return result.rows.map(toProduct);
 }

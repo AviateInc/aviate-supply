@@ -20,6 +20,16 @@ check(home.status === 200, "storefront returns 200");
 const html = await home.text();
 
 check(html.includes("Equipped for"), "storefront renders its content");
+check(
+    html.includes("2,000,000 products"),
+    "demo storefront shows its catalog size",
+);
+const lastCatalogPage = await fetch(base + "/?page=83334");
+check(
+    lastCatalogPage.status === 200 &&
+        (await lastCatalogPage.text()).includes("DEMO-GR-001-V249999"),
+    "the last demo catalog page renders generated products",
+);
 check(procurement.status === 200, "procurement page returns 200");
 check(
     (await procurement.text()).includes("Department of Energy"),
@@ -83,6 +93,14 @@ check(
         receipt.persisted === false &&
         receipt.charged === false,
     "checkout recomputes prices and identifies non-persisted demo result",
+);
+
+r = await post("/api/checkout", {
+    items: [{ id: "sample-safety-glasses-249999", quantity: 2, price: 0 }],
+});
+check(
+    r.status === 200 && (await r.json()).subtotalCents === 2490,
+    "checkout resolves and reprices products from deep catalog pages",
 );
 
 r = await post("/api/checkout", {

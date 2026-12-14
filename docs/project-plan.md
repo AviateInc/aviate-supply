@@ -78,6 +78,10 @@ Customers can now save, edit and remove account-owned U.S. addresses, choose def
 
 Platform administrators can search demo orders and see saved order lines, each supplier's status, tracking details and event history. The workspace supports simulated acknowledgments, rejections, shipments and deliveries. This advances ADM-03, OPS-01 and OPS-05. Live supplier dispatch, payment and PO states, holds, cancellations and reconciliation remain open. See the [internal order sandbox](../README.md#internal-order-sandbox).
 
+## Catalog scale checkpoint
+
+The storefront browses two million deterministic demo listings in pages of 24. It preserves the original sample products and uses stable IDs for generated variants across search, pagination and carts. Live mode now uses indexed PostgreSQL search and cursor pagination. This advances SHOP-02 and LIVE-07. Approved supplier data and production load testing remain open.
+
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
 ### Aviate customer and staff identity

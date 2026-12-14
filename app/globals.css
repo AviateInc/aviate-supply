@@ -587,6 +587,30 @@ h1 em {
     color: var(--muted);
     margin: 14px 0;
 }
+.catalog-pagination,
+.catalog-pagination form,
+.catalog-pagination label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+.catalog-pagination {
+    margin-top: 24px;
+}
+.catalog-pagination label {
+    color: var(--muted);
+    font-size: 13px;
+}
+.catalog-pagination input {
+    width: 85px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 7px;
+    background: var(--surface);
+    color: var(--ink);
+}
 .product-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);

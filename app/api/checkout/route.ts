@@ -1,5 +1,5 @@
-import { getCatalog } from "@/lib/catalog";
-import { priceCart } from "@/lib/cart";
+import { cartProducts } from "@/lib/catalog";
+import { cartSchema, priceCart } from "@/lib/cart";
 import { readBody, sameOrigin } from "@/lib/http";
 import { punchoutSession } from "@/lib/punchout";
 
@@ -18,17 +18,20 @@ export async function POST(request: Request) {
         );
 
     try {
-        const { items } = JSON.parse(await readBody(request, 32_000));
-        const catalog = await getCatalog();
+        const body = JSON.parse(await readBody(request, 32_000));
 
-        if (catalog.mode === "live")
+        if (process.env.CATALOG_MODE === "live")
             return Response.json(
                 {
                     error: "Live checkout is not enabled. Payment, shipping, tax and order approval configuration are pending.",
                 },
                 { status: 503 },
             );
-        const cart = priceCart(items, catalog.products);
+        const items = cartSchema.parse(body.items);
+        const cart = priceCart(
+            items,
+            await cartProducts(items.map((item) => item.id)),
+        );
         return Response.json(
             {
                 reference: `DEMO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,

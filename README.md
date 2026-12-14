@@ -48,7 +48,9 @@ For host-run Next.js with containerized dependencies or for first sign-in, see [
 
 ## Live catalog and transactions
 
-`CATALOG_MODE=live` reads active PostgreSQL products, capped at 200 for the first merchandising slice. It never falls back to sample data on a database failure. Search/filtering is client-side in this first slice. Full catalog pagination, indexing and supplier ingestion are planned before large imports. No live catalog is seeded by this project.
+The demo catalog contains **2,000,000 listings** generated from the existing sample designs. The storefront loads 24 at a time, with search, supplier and category filters, sorting, and a page-number jump. The original products retain their IDs, prices, and artwork. Generated listings have stable IDs and demo SKUs, so they can stay in a cart across pages and reloads. Pagination calculates the requested range directly and works without seeding PostgreSQL or loading all the listings into memory.
+
+`CATALOG_MODE=live` reads active PostgreSQL products with indexed search and cursor pagination. Apply the catalog browsing migration before loading a large live catalog. The first unfiltered public page uses the existing Redis cache with a PostgreSQL fallback. No live supplier catalog is seeded by this project.
 
 Live checkout returns HTTP 503 until payment, tax, shipping, authentication and order acceptance are implemented. The purchase-order endpoint returns HTTP 501 and never acknowledges receipt as acceptance. Sample SKUs must never enter supplier systems.
 

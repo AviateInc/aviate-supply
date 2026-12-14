@@ -39,7 +39,7 @@ function guest(): GuestCart {
     return value;
 }
 
-export default function useShoppingCart(products: Product[]) {
+export default function useShoppingCart() {
     const [cart, setLines] = useState<CartLine[]>([]);
     const [ready, setReady] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -171,7 +171,7 @@ export default function useShoppingCart(products: Product[]) {
             window.removeEventListener("focus", visible);
             document.removeEventListener("visibilitychange", visible);
         };
-    }, [products]);
+    }, []);
 
     async function request(input: unknown) {
         const response = await fetch("/api/cart", {

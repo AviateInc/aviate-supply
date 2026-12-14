@@ -67,3 +67,9 @@ The full-stack job starts the same Compose configuration used for local developm
 - A standalone build reported `ready` with PostgreSQL, Redis, and Keycloak connected. The public `/api/ready` response contained only the aggregate status and used `Cache-Control: no-store`.
 - Test instances pointed at an unresponsive Redis socket returned HTTP 200 with `degraded`. An unresponsive Keycloak endpoint returned HTTP 503 with `unavailable`. Commerce database health stayed connected in both cases.
 - A browser run confirmed that platform administrators could see the dependency results and customers were denied access to that page. The full-stack CI job now requires a `ready` result before running the storefront smoke tests.
+
+## Catalog scale verification — 2026-12-11
+
+- The local Docker storefront displayed 2,000,000 generated listings in pages of 24, with eight cards on page 83,334. The demo used the original artwork and left the PostgreSQL product table empty.
+- Chromium at a mobile viewport verified next-page navigation, a direct jump to the last page, exact SKU search, supplier filtering, price sorting, and cart persistence after returning to the first page and reloading. The HTTP checks verified that checkout prices a generated item by ID.
+- The catalog migration applied to local PostgreSQL. The live-catalog integration test paged through 259 active records with indexed search and stable sort boundaries. Live supplier catalog load and performance testing remain open.

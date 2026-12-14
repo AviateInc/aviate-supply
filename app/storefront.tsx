@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
     Search,
     ShoppingBag,
@@ -25,23 +26,40 @@ import {
     Trash2,
 } from "lucide-react";
 import { categories, money, type Product } from "@/lib/products";
+import type { CatalogPage } from "@/lib/catalog";
+import {
+    allCategories,
+    allSuppliers,
+    catalogHref,
+    catalogPageSize,
+    catalogSearchLimit,
+    type CatalogFilters,
+    type CatalogPosition,
+    type CatalogSort,
+} from "@/lib/catalog-query";
+import { demoProductsById } from "@/lib/demo-catalog";
 import ProductArt from "./product-art";
 import ThemeToggle from "./theme-toggle";
 import SupplierBrand from "./supplier-brand";
 import AccountLink from "./account-link";
 import useShoppingCart from "./use-shopping-cart";
+import CatalogPagination from "./catalog-pagination";
 
 export default function Storefront({
-    products,
-    mode,
+    catalog,
+    filters,
 }: {
-    products: Product[];
-    mode: "demo" | "live";
+    catalog: CatalogPage;
+    filters: CatalogFilters;
 }) {
-    const [query, setQuery] = useState("");
-    const [category, setCategory] = useState("All essentials");
-    const [supplier, setSupplier] = useState("All suppliers");
-    const [sort, setSort] = useState("featured");
+    const { products: visible, mode } = catalog;
+    const { q: query, category, supplier, sort } = filters;
+    const router = useRouter();
+    const [catalogPending, startCatalogNavigation] = useTransition();
+    const [lookup, setLookup] = useState<{
+        key: string;
+        products: Product[] | null;
+    } | null>(null);
     const {
         cart,
         setCart,
@@ -53,7 +71,7 @@ export default function Storefront({
         pendingGuest,
         mergeGuest,
         discardGuest,
-    } = useShoppingCart(products);
+    } = useShoppingCart();
     const [cartOpen, setCartOpen] = useState(false);
     const [selected, setSelected] = useState<Product | null>(null);
     const [checkout, setCheckout] = useState(false);
@@ -72,37 +90,59 @@ export default function Storefront({
         else detail.current?.close();
     }, [selected]);
 
-    const visible = products
-        .filter(
-            (p) =>
-                (category === "All essentials" || p.category === category) &&
-                (supplier === "All suppliers" || p.supplier === supplier) &&
-                `${p.name} ${p.sku} ${p.category} ${p.supplier}`
-                    .toLowerCase()
-                    .includes(query.toLowerCase()),
-        )
-        .sort((a, b) =>
-            sort === "low"
-                ? a.price - b.price
-                : sort === "high"
-                  ? b.price - a.price
-                  : sort === "name"
-                    ? a.name.localeCompare(b.name)
-                    : 0,
-        );
+    const cartIds = cart.map((line) => line.id);
+    const lookupKey =
+        !account && mode === "live" && cart.length
+            ? JSON.stringify(cartIds)
+            : "";
+    useEffect(() => {
+        if (!lookupKey) return;
+        const controller = new AbortController();
+        fetch("/api/catalog/items", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: lookupKey,
+            signal: controller.signal,
+        })
+            .then(async (response) => {
+                if (!response.ok) throw new Error("Catalog lookup failed");
+                const { products } = await response.json();
+                if (!controller.signal.aborted)
+                    setLookup({ key: lookupKey, products });
+            })
+            .catch(() => {
+                if (!controller.signal.aborted)
+                    setLookup({ key: lookupKey, products: null });
+            });
+        return () => controller.abort();
+    }, [lookupKey]);
+
     const count = cart.reduce((s, l) => s + l.quantity, 0);
-    const cartProducts = account?.products ?? products;
+    const checkedLookup = lookup?.key === lookupKey ? lookup : null;
+    const cartProducts =
+        account?.products ??
+        (mode === "demo"
+            ? demoProductsById(cartIds)
+            : (checkedLookup?.products ?? []));
+    const cartLookupMessage =
+        lookupKey && !checkedLookup
+            ? "Loading cart products…"
+            : lookupKey && checkedLookup?.products === null
+              ? "Cart products are temporarily unavailable. Refresh the page to try again."
+              : "";
     const subtotal = account
         ? account.subtotalCents
         : cart.some(
-                (line) => !products.some((product) => product.id === line.id),
+                (line) =>
+                    !cartProducts.some((product) => product.id === line.id),
             )
           ? null
           : cart.reduce(
                 (s, l) =>
                     s +
                     Math.round(
-                        (products.find((p) => p.id === l.id)?.price || 0) * 100,
+                        (cartProducts.find((p) => p.id === l.id)?.price || 0) *
+                            100,
                     ) *
                         l.quantity,
                 0,
@@ -123,8 +163,19 @@ export default function Storefront({
         );
     }
 
-    function browse(next = "All essentials") {
-        setCategory(next);
+    function navigate(
+        next: Partial<CatalogFilters>,
+        position?: CatalogPosition,
+    ) {
+        startCatalogNavigation(() =>
+            router.push(catalogHref({ ...filters, ...next }, position), {
+                scroll: false,
+            }),
+        );
+    }
+
+    function browse(next = allCategories) {
+        navigate({ category: next });
         document
             .getElementById("catalog")
             ?.scrollIntoView({ behavior: "smooth" });
@@ -212,9 +263,16 @@ export default function Storefront({
 
                     <form
                         className="search"
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            browse();
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            const query = String(
+                                new FormData(event.currentTarget).get("q") ??
+                                    "",
+                            );
+                            navigate({ q: query });
+                            document
+                                .getElementById("catalog")
+                                ?.scrollIntoView({ behavior: "smooth" });
                         }}
                     >
                         <Search size={20} />
@@ -222,11 +280,15 @@ export default function Storefront({
                         <input
                             aria-label="Search products"
                             placeholder="Find products, supplies, and more…"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
+                            key={query}
+                            name="q"
+                            defaultValue={query}
+                            maxLength={catalogSearchLimit}
                         />
 
-                        <button type="submit">Search</button>
+                        <button type="submit" disabled={catalogPending}>
+                            Search
+                        </button>
                     </form>
 
                     <button
@@ -446,7 +508,11 @@ export default function Storefront({
                     </div>
                 </section>
 
-                <section id="catalog" className="catalog-section wrap">
+                <section
+                    id="catalog"
+                    className="catalog-section wrap"
+                    aria-busy={catalogPending}
+                >
                     <div className="section-heading">
                         <div>
                             <span className="eyebrow dark">
@@ -474,7 +540,9 @@ export default function Storefront({
                                         ? "selected"
                                         : ""
                                 }
-                                onClick={() => setCategory("All essentials")}
+                                onClick={() =>
+                                    navigate({ category: allCategories })
+                                }
                             >
                                 All essentials
                             </button>
@@ -485,7 +553,9 @@ export default function Storefront({
                                         ? "selected"
                                         : ""
                                 }
-                                onClick={() => setCategory("Safety & PPE")}
+                                onClick={() =>
+                                    navigate({ category: "Safety & PPE" })
+                                }
                             >
                                 Safety
                             </button>
@@ -496,7 +566,9 @@ export default function Storefront({
                                         ? "selected"
                                         : ""
                                 }
-                                onClick={() => setCategory("Office supplies")}
+                                onClick={() =>
+                                    navigate({ category: "Office supplies" })
+                                }
                             >
                                 Office
                             </button>
@@ -507,7 +579,9 @@ export default function Storefront({
                                         ? "selected"
                                         : ""
                                 }
-                                onClick={() => setCategory("Tools & equipment")}
+                                onClick={() =>
+                                    navigate({ category: "Tools & equipment" })
+                                }
                             >
                                 Tools
                             </button>
@@ -561,7 +635,7 @@ export default function Storefront({
                                             type="button"
                                             aria-pressed={supplier === name}
                                             onClick={(event) => {
-                                                setSupplier(name);
+                                                navigate({ supplier: name });
                                                 const disclosure =
                                                     event.currentTarget.closest(
                                                         "details",
@@ -597,7 +671,12 @@ export default function Storefront({
                                 <select
                                     aria-label="Sort products"
                                     value={sort}
-                                    onChange={(e) => setSort(e.target.value)}
+                                    onChange={(event) =>
+                                        navigate({
+                                            sort: event.target
+                                                .value as CatalogSort,
+                                        })
+                                    }
                                 >
                                     <option value="featured">Featured</option>
                                     <option value="low">
@@ -615,7 +694,9 @@ export default function Storefront({
                     </div>
 
                     <p className="results-count" aria-live="polite">
-                        {visible.length} products
+                        {catalog.mode === "demo" && catalog.total > 1
+                            ? `${((catalog.page - 1) * catalogPageSize + 1).toLocaleString("en-US")}–${((catalog.page - 1) * catalogPageSize + visible.length).toLocaleString("en-US")} of ${catalog.total.toLocaleString("en-US")} products`
+                            : `${visible.length} ${visible.length === 1 ? "product" : "products"}`}
                         {query && ` matching “${query}”`}
                     </p>
 
@@ -686,16 +767,25 @@ export default function Storefront({
 
                             <button
                                 className="button navy"
-                                onClick={() => {
-                                    setQuery("");
-                                    setCategory("All essentials");
-                                    setSupplier("All suppliers");
-                                }}
+                                onClick={() =>
+                                    navigate({
+                                        q: "",
+                                        category: allCategories,
+                                        supplier: allSuppliers,
+                                        sort: "featured",
+                                    })
+                                }
                             >
                                 Reset filters
                             </button>
                         </div>
                     )}
+                    <CatalogPagination
+                        catalog={catalog}
+                        filters={filters}
+                        pending={catalogPending}
+                        goToPage={(page) => navigate({}, { page })}
+                    />
                 </section>
 
                 <section className="business-banner wrap">
@@ -900,6 +990,10 @@ export default function Storefront({
                                 Keep exploring
                             </button>
                         </div>
+                    ) : cartLookupMessage ? (
+                        <p className="empty-state" role="status">
+                            {cartLookupMessage}
+                        </p>
                     ) : (
                         cart.map((line) => {
                             const p = cartProducts.find(
