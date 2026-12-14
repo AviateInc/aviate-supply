@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { access } from "node:fs/promises";
+import { access, readFile, readdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ const standalone = new URL("../../.next/standalone/", import.meta.url);
 export const databaseCpuLimit = 6;
 export const databaseMemoryMiB = 1152;
 
-async function waitFor(check: () => Promise<boolean>, label: string) {
+export async function waitFor(check: () => Promise<boolean>, label: string) {
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline) {
         if (await check().catch(() => false)) return;
@@ -23,7 +23,7 @@ async function waitFor(check: () => Promise<boolean>, label: string) {
 }
 
 export async function withBenchmarkDatabase(
-    workload: "catalog" | "punchout",
+    workload: "catalog" | "punchout" | "dashboard",
     run: (database: Pool, databaseUrl: string) => Promise<void>,
 ) {
     await access(new URL("server.js", standalone)).catch(() => {
@@ -87,6 +87,17 @@ export async function withBenchmarkDatabase(
         }
     } finally {
         docker("stop", "-t", "1", name);
+    }
+}
+
+export async function migrateBenchmarkDatabase(database: Pool) {
+    const migrations = new URL("../../db/", import.meta.url);
+    for (const migration of (await readdir(migrations))
+        .filter((file) => file.endsWith(".sql"))
+        .sort()) {
+        await database.query(
+            await readFile(new URL(migration, migrations), "utf8"),
+        );
     }
 }
 

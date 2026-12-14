@@ -124,3 +124,20 @@ The first-page, deep cursor, exact SKU, selective keyword, and no-results scenar
 Both mock buyers reused the same payload IDs. The benchmark verified distinct cart namespaces, buyer cookies and return URLs, and checked the returned SKU, quantity, unit price and total against each fixture. Replaying a setup for the same buyer or reusing its launch URL failed. Cart returns without a session or from an unapproved origin also failed, and checkout rejected active punchout sessions. PostgreSQL recorded 82 launched sessions including the two warm-ups and zero orders.
 
 This verifies the sandbox protocol under local load. Partner certification, buyer-specific pricing and production acceptance remain open. [Benchmark setup](punchout-sandbox.md#run-the-local-load-test)
+
+## Platform-status dashboard load test — 2026-12-14
+
+With Docker running, run `npm run build` and then `npm run test:dashboard-load`. The benchmark starts a standalone app, PostgreSQL, Redis and a loopback OIDC discovery fixture. It creates eight administrator and eight customer sessions through the application session store.
+
+The benchmark checks that administrators see dependency details, customers and anonymous visitors do not, and `/api/ready` exposes only the aggregate state. It pauses the disposable Redis container and then simulates an OIDC discovery outage. It checks degraded and unavailable responses and verifies recovery in the same application process.
+
+All 240 measured requests passed at eight-way concurrency. Each scenario measures responses after the dashboard and public readiness endpoint report the expected state.
+
+| Scenario                        | Passed | p50   | p95   |
+| ------------------------------- | ------ | ----- | ----- |
+| Administrator, ready            | 80/80  | 26 ms | 70 ms |
+| Customer, access denied         | 80/80  | 18 ms | 25 ms |
+| Administrator, Redis outage     | 40/40  | 22 ms | 31 ms |
+| Administrator, discovery outage | 40/40  | 23 ms | 27 ms |
+
+Public readiness reported `ready` and `degraded` with HTTP 200, and `unavailable` with HTTP 503. The administrator dashboard remained available during both outages. After recovery, both endpoints reported `ready` without restarting the app.

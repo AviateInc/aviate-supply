@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, readdir, rm, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
 import { request as proxyRequest } from "node:http";
 import { Agent, createServer, request } from "node:https";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { escapeXml } from "../lib/cxml";
 import {
     measure,
+    migrateBenchmarkDatabase,
     withBenchmarkApp,
     withBenchmarkDatabase,
 } from "./lib/benchmark";
@@ -313,17 +314,7 @@ async function main() {
             await withBenchmarkDatabase(
                 "punchout",
                 async (database, databaseUrl) => {
-                    const migrations = new URL("../db/", import.meta.url);
-                    for (const migration of (await readdir(migrations))
-                        .filter((file) => file.endsWith(".sql"))
-                        .sort()) {
-                        await database.query(
-                            await readFile(
-                                new URL(migration, migrations),
-                                "utf8",
-                            ),
-                        );
-                    }
+                    await migrateBenchmarkDatabase(database);
                     await withBenchmarkApp(
                         databaseUrl,
                         {
