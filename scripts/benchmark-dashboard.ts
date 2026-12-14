@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -11,6 +10,7 @@ import {
     waitFor,
     withBenchmarkApp,
     withBenchmarkDatabase,
+    withBenchmarkRedis,
 } from "./lib/benchmark";
 import { benchmarkSandboxOrders } from "./lib/benchmark-sandbox-orders";
 
@@ -30,52 +30,6 @@ const statusViews = {
     unavailable: ["Unavailable", "Available", "Unavailable"],
 } as const;
 type Readiness = keyof typeof statusViews;
-
-async function withRedis(
-    run: (url: string, pause: (paused: boolean) => void) => Promise<void>,
-) {
-    const name = `aviate-dashboard-redis-${randomBytes(5).toString("hex")}`;
-    const docker = (...args: string[]) =>
-        execFileSync("docker", args, {
-            encoding: "utf8",
-            timeout: 60_000,
-            windowsHide: true,
-        }).trim();
-    docker(
-        "run",
-        "--detach",
-        "--rm",
-        "--name",
-        name,
-        "--memory",
-        "128m",
-        "-p",
-        `${host}::6379`,
-        "redis:7.4-alpine",
-        "redis-server",
-        "--save",
-        "",
-        "--appendonly",
-        "no",
-    );
-    let paused = false;
-    try {
-        const address = docker("port", name, "6379/tcp");
-        assert.match(address, /^127\.0\.0\.1:\d+$/);
-        await waitFor(
-            async () => docker("exec", name, "redis-cli", "ping") === "PONG",
-            "benchmark Redis",
-        );
-        await run(`redis://${address}`, (value) => {
-            if (value === paused) return;
-            docker(value ? "pause" : "unpause", name);
-            paused = value;
-        });
-    } finally {
-        if (paused) docker("unpause", name);
-        docker("stop", "-t", "1", name);
-    }
-}
 
 async function sessions(
     database: AuthDatabase,
@@ -206,7 +160,7 @@ async function main() {
             "dashboard",
             async (database, databaseUrl) => {
                 await migrateBenchmarkDatabase(database);
-                await withRedis((redisUrl, pauseRedis) =>
+                await withBenchmarkRedis("dashboard", (redisUrl, pauseRedis) =>
                     withBenchmarkApp(
                         databaseUrl,
                         {

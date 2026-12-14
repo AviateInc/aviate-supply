@@ -21,6 +21,7 @@
         "test:catalog-load": "tsx scripts/benchmark-catalog.ts",
         "test:punchout-load": "tsx scripts/benchmark-punchout.ts",
         "test:dashboard-load": "tsx scripts/benchmark-dashboard.ts",
+        "test:organization-pricing": "tsx scripts/benchmark-organization-pricing.ts",
         "auth:check": "tsx scripts/check-auth.ts",
         "auth:cleanup": "tsx scripts/cleanup-auth.ts",
         "test:keycloak": "node scripts/verify-keycloak.mjs",

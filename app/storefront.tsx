@@ -33,6 +33,7 @@ import {
     catalogHref,
     catalogPageSize,
     catalogSearchLimit,
+    pricingHref,
     type CatalogFilters,
     type CatalogPosition,
     type CatalogSort,
@@ -48,12 +49,14 @@ import CatalogPagination from "./catalog-pagination";
 export default function Storefront({
     catalog,
     filters,
+    organizations,
 }: {
     catalog: CatalogPage;
     filters: CatalogFilters;
+    organizations: { id: string; name: string }[];
 }) {
     const { products: visible, mode } = catalog;
-    const { q: query, category, supplier, sort } = filters;
+    const { q: query, category, supplier, sort, organization } = filters;
     const router = useRouter();
     const [catalogPending, startCatalogNavigation] = useTransition();
     const [lookup, setLookup] = useState<{
@@ -71,7 +74,7 @@ export default function Storefront({
         pendingGuest,
         mergeGuest,
         discardGuest,
-    } = useShoppingCart();
+    } = useShoppingCart(organization);
     const [cartOpen, setCartOpen] = useState(false);
     const [selected, setSelected] = useState<Product | null>(null);
     const [checkout, setCheckout] = useState(false);
@@ -98,7 +101,7 @@ export default function Storefront({
     useEffect(() => {
         if (!lookupKey) return;
         const controller = new AbortController();
-        fetch("/api/catalog/items", {
+        fetch(pricingHref("/api/catalog/items", organization), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: lookupKey,
@@ -115,7 +118,7 @@ export default function Storefront({
                     setLookup({ key: lookupKey, products: null });
             });
         return () => controller.abort();
-    }, [lookupKey]);
+    }, [lookupKey, organization]);
 
     const count = cart.reduce((s, l) => s + l.quantity, 0);
     const checkedLookup = lookup?.key === lookupKey ? lookup : null;
@@ -188,17 +191,34 @@ export default function Storefront({
         setError("");
 
         try {
+            const liveQuote = mode === "live" && !punchout;
             const response = await fetch(
-                punchout ? "/api/punchout/return" : "/api/checkout",
+                punchout
+                    ? "/api/punchout/return"
+                    : liveQuote
+                      ? pricingHref("/api/checkout/quote", organization)
+                      : "/api/checkout",
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ items: cart }),
+                    body: JSON.stringify(
+                        liveQuote
+                            ? { items: cart, expectedSubtotalCents: subtotal }
+                            : { items: cart },
+                    ),
                 },
             );
 
             const data = await response.json();
 
+            if (
+                liveQuote &&
+                response.status === 409 &&
+                typeof data.subtotalCents === "number"
+            )
+                throw Error(
+                    `${data.error} Current subtotal ${money(data.subtotalCents)}.`,
+                );
             if (!response.ok)
                 throw new Error(data.error || "Unable to continue");
             if (punchout) {
@@ -212,6 +232,11 @@ export default function Storefront({
                 form.appendChild(input);
                 document.body.appendChild(form);
                 form.submit();
+            } else if (liveQuote) {
+                setResult(
+                    `Cart pricing confirmed at ${money(data.subtotalCents)} before tax and shipping.`,
+                );
+                setCheckout(false);
             } else {
                 if (!(await setCart([])))
                     throw Error(
@@ -693,6 +718,26 @@ export default function Storefront({
                         </div>
                     </div>
 
+                    {organizations.length > 0 && (
+                        <label className="results-count">
+                            Pricing for{" "}
+                            <select
+                                value={organization ?? "public"}
+                                onChange={(event) =>
+                                    navigate({
+                                        organization: event.target.value,
+                                    })
+                                }
+                            >
+                                <option value="public">Public pricing</option>
+                                {organizations.map(({ id, name }) => (
+                                    <option key={id} value={id}>
+                                        {name}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    )}
                     <p className="results-count" aria-live="polite">
                         {catalog.mode === "demo" && catalog.total > 1
                             ? `${((catalog.page - 1) * catalogPageSize + 1).toLocaleString("en-US")}–${((catalog.page - 1) * catalogPageSize + visible.length).toLocaleString("en-US")} of ${catalog.total.toLocaleString("en-US")} products`
@@ -1138,7 +1183,7 @@ export default function Storefront({
                             preview.
                         </p>
 
-                        {checkout && (
+                        {checkout && mode === "demo" && (
                             <div className="notice">
                                 <strong>Try the checkout flow</strong>
                                 <p>
@@ -1159,7 +1204,7 @@ export default function Storefront({
                                 subtotal === null
                             }
                             onClick={() =>
-                                punchout || checkout
+                                punchout || checkout || mode === "live"
                                     ? submit()
                                     : setCheckout(true)
                             }
@@ -1172,7 +1217,7 @@ export default function Storefront({
                                     ? "Complete demo checkout"
                                     : mode === "demo"
                                       ? "Continue to demo checkout"
-                                      : "Continue to checkout"}
+                                      : "Verify cart pricing"}
                         </button>
 
                         {checkout && (

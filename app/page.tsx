@@ -1,5 +1,7 @@
 import { getCatalogPage } from "@/lib/catalog";
 import { readCatalogQuery } from "@/lib/catalog-query";
+import { currentAccount } from "@/lib/auth/session";
+import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 import Storefront from "./storefront";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +11,22 @@ export default async function Page({
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { filters, position } = readCatalogQuery(await searchParams);
-    const catalog = await getCatalogPage(filters, position);
-    return <Storefront catalog={catalog} filters={filters} />;
+    const account =
+        process.env.CATALOG_MODE === "live" ? await currentAccount() : null;
+    const { organizations, scope } = resolveOrganizationPricing(
+        account,
+        filters.organization,
+    );
+    const organization =
+        scope?.organizationId ??
+        (organizations.length || filters.organization ? "public" : undefined);
+    const catalog = await getCatalogPage(filters, position, scope);
+    return (
+        <Storefront
+            key={`${account?.user.id ?? "guest"}:${organization ?? "public"}`}
+            catalog={catalog}
+            filters={{ ...filters, organization }}
+            organizations={organizations}
+        />
+    );
 }

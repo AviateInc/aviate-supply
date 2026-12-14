@@ -10,6 +10,7 @@ export type CatalogFilters = {
     category: string;
     supplier: string;
     sort: CatalogSort;
+    organization?: string;
 };
 export type CatalogPosition = {
     page?: number;
@@ -42,6 +43,7 @@ export function readCatalogQuery(
                     ? supplier
                     : allSuppliers,
             sort: sortOptions.find((option) => option === sort) ?? "featured",
+            organization: value("organization").slice(0, 37) || undefined,
         },
         position: {
             page: Number.isSafeInteger(page) && page > 0 ? page : 1,
@@ -62,9 +64,16 @@ export function catalogHref(
     if (filters.supplier !== allSuppliers)
         params.set("supplier", filters.supplier);
     if (filters.sort !== "featured") params.set("sort", filters.sort);
+    if (filters.organization) params.set("organization", filters.organization);
     if (position.page && position.page > 1)
         params.set("page", String(position.page));
     if (position.after) params.set("after", position.after);
     if (position.before) params.set("before", position.before);
     return params.size ? `/?${params}#catalog` : "/#catalog";
+}
+
+export function pricingHref(path: string, organization?: string) {
+    return organization
+        ? `${path}?${new URLSearchParams({ organization })}`
+        : path;
 }

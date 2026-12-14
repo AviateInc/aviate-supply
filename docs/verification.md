@@ -158,3 +158,9 @@ All 240 sandbox-order requests passed at eight-way concurrency. The order detail
 | Page 100                       | 40/40  | 36 ms  | 38 ms  |
 | Detail and fulfillment history | 40/40  | 28 ms  | 34 ms  |
 | Customer access denied         | 40/40  | 18 ms  | 26 ms  |
+
+## Organization price isolation — 2026-12-14
+
+`npm run test:organization-pricing` starts a live-mode storefront with disposable PostgreSQL and Redis. Two synthetic organizations set different prices for the same SKU. The benchmark covers a buyer from each organization, a buyer who belongs to both, explicit public pricing, guests, and requests that name an organization without a buyer membership.
+
+All 72 cases passed at eight-way concurrency with a p95 of 115 ms. Each case checked catalog HTML and product lookup, and the single-organization buyer cases also checked the saved cart. The warmed Redis entry retained the public page. Separate checks verified effective-price sorting and cursor pagination, public prices for products without overrides, quote revalidation after a price update, and loss of private access after membership removal. A Chromium check switched between organizations, repriced a saved cart and verified the live quote. The two-million-product public catalog benchmark passed its 280 requests.

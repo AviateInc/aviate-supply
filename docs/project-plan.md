@@ -82,6 +82,10 @@ Platform administrators can search demo orders and see saved order lines, each s
 
 The storefront browses two million deterministic demo listings in pages of 24. It preserves the original sample products and uses stable IDs for generated variants across search, pagination and carts. Live mode uses indexed PostgreSQL search and cursor pagination. The [local load benchmark](verification.md#postgresql-storefront-load-test--2026-12-14) exercises live-mode browsing against two million synthetic rows. This advances SHOP-02 and LIVE-07. Approved supplier data and production load testing remain open.
 
+## Organization pricing checkpoint
+
+The live catalog and account cart use buyer-scoped product price overrides, with public pricing available from the storefront selector. Cart quotes revalidate the subtotal using current server prices. This advances SHOP-06, ORG-05, and PAY-05. Contract catalog restrictions, approved supplier prices, and live order acceptance remain open. [Organization pricing](organization-pricing.md)
+
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
 ### Aviate customer and staff identity
@@ -275,7 +279,7 @@ The storefront browses two million deterministic demo listings in pages of 24. I
 - [x] LIVE-04: Add CI for lint, four-space formatting checks, types, tests and production builds. Protect applied SQL migration history. The workflow also checks the bundled standalone server and runs browser and HTTP checks against a disposable full Compose stack.
 - [ ] LIVE-05: Monitor authentication failures, ingestion freshness, document/job failures, payment/PO exceptions, app errors and reconciliation gaps. Platform administrators can now inspect dependency status, and CI checks aggregate readiness. Event monitoring and alerts remain open.
 - [ ] LIVE-06: Test backup and restore for commerce data and Keycloak configuration and state. CI rehearses restoring both databases and checks the commerce migration ledger, a synthetic commerce record, and Keycloak realm configuration. Production backup retention, recovery objectives, restored-service testing and incident ownership remain open.
-- [ ] LIVE-07: Local benchmarks passed all 280 catalog requests against two million products, 80 mock-buyer punchout round trips, and 480 dashboard requests covering platform status and 20,000 synthetic sandbox orders at eight-way concurrency. Agree on production catalog size, concurrent user load and response-time targets, then benchmark search, price isolation, checkout, dashboards and punchout under that load.
+- [ ] LIVE-07: Local benchmarks passed all 280 catalog requests against two million products, 80 mock-buyer punchout round trips, 480 dashboard requests, and 72 organization price-isolation cases at eight-way concurrency. Agree on production catalog size, concurrent user load and response-time targets, then benchmark search, price isolation, checkout, dashboards and punchout under that load.
 - [ ] LIVE-08: Complete authorization, tenant isolation, admin/MFA, token handling, rate limiting, audit and secret-redaction reviews.
 - [ ] LIVE-09: Establish retention/access/deletion policies for customer, identity, payment references, buyer documents and audit records.
 - [ ] LIVE-10: Complete owner acceptance for mobile/desktop, keyboard/screen-reader workflows, light/dark appearance and all dashboard states.

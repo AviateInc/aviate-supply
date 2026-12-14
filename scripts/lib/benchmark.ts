@@ -23,7 +23,7 @@ export async function waitFor(check: () => Promise<boolean>, label: string) {
 }
 
 export async function withBenchmarkDatabase(
-    workload: "catalog" | "punchout" | "dashboard",
+    workload: "catalog" | "punchout" | "dashboard" | "pricing",
     run: (database: Pool, databaseUrl: string) => Promise<void>,
 ) {
     await access(new URL("server.js", standalone)).catch(() => {
@@ -86,6 +86,53 @@ export async function withBenchmarkDatabase(
             await database.end();
         }
     } finally {
+        docker("stop", "-t", "1", name);
+    }
+}
+
+export async function withBenchmarkRedis(
+    workload: "dashboard" | "pricing",
+    run: (url: string, pause: (paused: boolean) => void) => Promise<void>,
+) {
+    const name = `aviate-${workload}-redis-${randomBytes(5).toString("hex")}`;
+    const docker = (...args: string[]) =>
+        execFileSync("docker", args, {
+            encoding: "utf8",
+            timeout: 60_000,
+            windowsHide: true,
+        }).trim();
+    docker(
+        "run",
+        "--detach",
+        "--rm",
+        "--name",
+        name,
+        "--memory",
+        "128m",
+        "-p",
+        `${host}::6379`,
+        "redis:7.4-alpine",
+        "redis-server",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+    );
+    let paused = false;
+    try {
+        const address = docker("port", name, "6379/tcp");
+        assert.match(address, /^127\.0\.0\.1:\d+$/);
+        await waitFor(
+            async () => docker("exec", name, "redis-cli", "ping") === "PONG",
+            "benchmark Redis",
+        );
+        await run(`redis://${address}`, (value) => {
+            if (value === paused) return;
+            docker(value ? "pause" : "unpause", name);
+            paused = value;
+        });
+    } finally {
+        if (paused) docker("unpause", name);
         docker("stop", "-t", "1", name);
     }
 }

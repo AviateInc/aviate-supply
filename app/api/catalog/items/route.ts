@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { cartProducts } from "@/lib/catalog";
+import { currentAccount } from "@/lib/auth/session";
+import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 import { readBody, sameOrigin } from "@/lib/http";
 
 const lookup = z
@@ -29,8 +31,14 @@ export async function POST(request: Request) {
         );
     }
     try {
+        const account =
+            process.env.CATALOG_MODE === "live" ? await currentAccount() : null;
+        const { scope } = resolveOrganizationPricing(
+            account,
+            new URL(request.url).searchParams.get("organization"),
+        );
         return Response.json(
-            { products: await cartProducts(ids) },
+            { products: await cartProducts(ids, scope) },
             { headers },
         );
     } catch {

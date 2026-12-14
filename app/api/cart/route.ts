@@ -1,6 +1,10 @@
 import { ZodError } from "zod";
 import { currentAccount } from "@/lib/auth/session";
 import { AccessDenied } from "@/lib/auth/permissions";
+import {
+    resolveOrganizationPricing,
+    type OrganizationPricing,
+} from "@/lib/organization-pricing";
 import { punchoutSession } from "@/lib/punchout";
 import { cartProducts } from "@/lib/catalog";
 import {
@@ -14,12 +18,11 @@ import { readBody, sameOrigin } from "@/lib/http";
 
 const headers = { "Cache-Control": "no-store" };
 
-async function context() {
-    return currentAccount();
-}
-
-async function present(cart: SavedCart) {
-    const products = await cartProducts(cart.items.map((line) => line.id));
+async function present(cart: SavedCart, pricing: OrganizationPricing | null) {
+    const products = await cartProducts(
+        cart.items.map((line) => line.id),
+        pricing,
+    );
     const unavailable = cart.items
         .filter((line) => !products.some((product) => product.id === line.id))
         .map((line) => line.id);
@@ -76,7 +79,7 @@ function failure(error: unknown) {
     );
 }
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
         if (await punchoutSession()) {
             return Response.json(
@@ -87,13 +90,17 @@ export async function GET() {
             );
         }
 
-        const session = await context();
+        const session = await currentAccount();
         if (!session) {
             return Response.json(
                 { authenticated: false },
                 { status: 401, headers },
             );
         }
+        const { scope } = resolveOrganizationPricing(
+            session,
+            new URL(request.url).searchParams.get("organization"),
+        );
 
         return Response.json(
             await present(
@@ -101,6 +108,7 @@ export async function GET() {
                     session,
                     process.env.CATALOG_MODE === "live" ? "live" : "demo",
                 ),
+                scope,
             ),
             { headers },
         );
@@ -125,7 +133,7 @@ export async function POST(request: Request) {
                 },
                 { status: 409, headers },
             );
-        const session = await context();
+        const session = await currentAccount();
 
         if (!session)
             return Response.json(
@@ -152,8 +160,13 @@ export async function POST(request: Request) {
         }
 
         const command = savedCartCommand.parse(input);
+        const { scope } = resolveOrganizationPricing(
+            session,
+            new URL(request.url).searchParams.get("organization"),
+        );
         const products = await cartProducts(
             command.items.map((line) => line.id),
+            scope,
         );
         const cart = await changeSavedCart(
             session,
@@ -161,7 +174,7 @@ export async function POST(request: Request) {
             command,
             products,
         );
-        return Response.json(await present(cart), { headers });
+        return Response.json(await present(cart, scope), { headers });
     } catch (error) {
         return failure(error);
     }

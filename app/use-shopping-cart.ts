@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type SetStateAction } from "react";
 import type { Product } from "@/lib/products";
+import { pricingHref } from "@/lib/catalog-query";
 import {
     cartLinesSchema,
     guestCartSchema,
@@ -39,7 +40,8 @@ function guest(): GuestCart {
     return value;
 }
 
-export default function useShoppingCart() {
+export default function useShoppingCart(organization?: string) {
+    const cartUrl = pricingHref("/api/cart", organization);
     const [cart, setLines] = useState<CartLine[]>([]);
     const [ready, setReady] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -106,7 +108,7 @@ export default function useShoppingCart() {
                     current.current = items;
                     setLines(items);
                 } else {
-                    const response = await fetch("/api/cart", {
+                    const response = await fetch(cartUrl, {
                         cache: "no-store",
                     });
 
@@ -171,10 +173,10 @@ export default function useShoppingCart() {
             window.removeEventListener("focus", visible);
             document.removeEventListener("visibilitychange", visible);
         };
-    }, []);
+    }, [cartUrl]);
 
     async function request(input: unknown) {
-        const response = await fetch("/api/cart", {
+        const response = await fetch(cartUrl, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(input),
@@ -183,7 +185,7 @@ export default function useShoppingCart() {
 
         if (!response.ok) {
             if (response.status === 409) {
-                const refreshed = await fetch("/api/cart", {
+                const refreshed = await fetch(cartUrl, {
                     cache: "no-store",
                 });
                 if (refreshed.ok) {
