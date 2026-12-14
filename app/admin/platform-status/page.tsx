@@ -19,10 +19,10 @@ const statusLabels = {
     available: "Available",
     "not configured": "Not configured",
 } as const;
-const utcDate = new Intl.DateTimeFormat("en-US", {
+const pacificDate = new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
     timeStyle: "medium",
-    timeZone: "UTC",
+    timeZone: "America/Los_Angeles",
 });
 
 export default async function PlatformStatus() {
@@ -42,7 +42,7 @@ export default async function PlatformStatus() {
                 <p>
                     Last checked{" "}
                     <time dateTime={checkedAt.toISOString()}>
-                        {utcDate.format(checkedAt)} UTC
+                        {pacificDate.format(checkedAt)} PT
                     </time>
                 </p>
             </section>

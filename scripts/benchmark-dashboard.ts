@@ -12,11 +12,17 @@ import {
     withBenchmarkApp,
     withBenchmarkDatabase,
 } from "./lib/benchmark";
+import { benchmarkSandboxOrders } from "./lib/benchmark-sandbox-orders";
 
 const host = "127.0.0.1";
 const concurrency = 8;
 const page = "/admin/platform-status";
 const caption = "<caption>Service dependencies</caption>";
+const pacificDate = new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "medium",
+    timeZone: "America/Los_Angeles",
+});
 
 const statusViews = {
     ready: ["Ready", "Available", "Available"],
@@ -74,10 +80,11 @@ async function withRedis(
 async function sessions(
     database: AuthDatabase,
     settings: AuthSettings,
-    role: "platform-admin" | "customer",
+    role: "platform-admin" | "customer" | "fulfillment",
+    count = concurrency,
 ) {
     const fixtures = [];
-    for (let index = 0; index < concurrency; index++) {
+    for (let index = 0; index < count; index++) {
         const id = `${role}-${index}`;
         const name = `Benchmark ${id}`;
         const token = await createAccountSession(
@@ -105,8 +112,8 @@ async function sessions(
     return fixtures;
 }
 
-async function readPage(origin: string, cookie?: string) {
-    const response = await fetch(origin + page, {
+async function readPage(origin: string, cookie?: string, route = page) {
+    const response = await fetch(origin + route, {
         headers: cookie ? { cookie } : undefined,
         redirect: "manual",
         signal: AbortSignal.timeout(10_000),
@@ -129,6 +136,12 @@ async function checkDashboard(
     assert.ok(html.includes("<h1>Platform status</h1>"));
     assert.ok(html.includes(`Signed in as ${session.name}`));
     assert.ok(html.includes(caption));
+    const checkedAt = html.match(/<time datetime="([^"]+)">([^<]+)<\/time>/i);
+    assert.ok(checkedAt, "dashboard renders the readiness check timestamp");
+    assert.equal(
+        checkedAt[2],
+        `${pacificDate.format(new Date(checkedAt[1]))} PT`,
+    );
     const [overall, redis, identity] = statusViews[expected];
     assert.ok(
         new RegExp(`Application readiness\\s*<strong>${overall}</strong>`).test(
@@ -198,6 +211,7 @@ async function main() {
                         databaseUrl,
                         {
                             CATALOG_MODE: "demo",
+                            SANDBOX_ORDERS_ENABLED: "true",
                             AUTH_ENABLED: "true",
                             AUTH_SECRET: secret,
                             KEYCLOAK_ISSUER: issuer,
@@ -347,6 +361,22 @@ async function main() {
                             console.log(
                                 "PASS dashboard and public readiness recovered in the same application process",
                             );
+                            const [fulfillment] = await sessions(
+                                database,
+                                settings,
+                                "fulfillment",
+                                1,
+                            );
+                            await benchmarkSandboxOrders({
+                                database,
+                                issuer,
+                                admins,
+                                customers,
+                                fulfillment,
+                                run,
+                                read: (route, cookie) =>
+                                    readPage(origin, cookie, route),
+                            });
                         },
                     ),
                 );

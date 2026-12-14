@@ -131,13 +131,30 @@ With Docker running, run `npm run build` and then `npm run test:dashboard-load`.
 
 The benchmark checks that administrators see dependency details, customers and anonymous visitors do not, and `/api/ready` exposes only the aggregate state. It pauses the disposable Redis container and then simulates an OIDC discovery outage. It checks degraded and unavailable responses and verifies recovery in the same application process.
 
+The administrator view displays the check time in Pacific Time (PT), and the benchmark compares the displayed value with the underlying timestamp converted to `America/Los_Angeles`.
+
 All 240 measured requests passed at eight-way concurrency. Each scenario measures responses after the dashboard and public readiness endpoint report the expected state.
 
 | Scenario                        | Passed | p50   | p95   |
 | ------------------------------- | ------ | ----- | ----- |
-| Administrator, ready            | 80/80  | 26 ms | 70 ms |
-| Customer, access denied         | 80/80  | 18 ms | 25 ms |
-| Administrator, Redis outage     | 40/40  | 22 ms | 31 ms |
-| Administrator, discovery outage | 40/40  | 23 ms | 27 ms |
+| Administrator, ready            | 80/80  | 26 ms | 64 ms |
+| Customer, access denied         | 80/80  | 18 ms | 23 ms |
+| Administrator, Redis outage     | 40/40  | 21 ms | 28 ms |
+| Administrator, discovery outage | 40/40  | 24 ms | 26 ms |
 
 Public readiness reported `ready` and `degraded` with HTTP 200, and `unavailable` with HTTP 503. The administrator dashboard remained available during both outages. After recovery, both endpoints reported `ready` without restarting the app.
+
+### Sandbox order workspace
+
+`npm run test:dashboard-load` also seeds 20,000 synthetic sandbox orders and one legacy order in its disposable database. It exercises the first page, page 100, supplier search, mixed-case snapshot search and fulfillment history. The access checks cover customer and fulfillment staff attempts to open the list and detail routes, including a customer who owns the synthetic order. An administrator also attempts to open the legacy order. The measured routes read stored snapshots and simulated fulfillment events.
+
+All 240 sandbox-order requests passed at eight-way concurrency. The order detail displayed line snapshots, tracking information and rejection history. Shipping addresses stayed out of the rendered workspace.
+
+| Scenario                       | Passed | p50    | p95    |
+| ------------------------------ | ------ | ------ | ------ |
+| First page                     | 40/40  | 41 ms  | 82 ms  |
+| Snapshot search                | 40/40  | 191 ms | 264 ms |
+| Supplier search                | 40/40  | 192 ms | 207 ms |
+| Page 100                       | 40/40  | 36 ms  | 38 ms  |
+| Detail and fulfillment history | 40/40  | 28 ms  | 34 ms  |
+| Customer access denied         | 40/40  | 18 ms  | 26 ms  |
