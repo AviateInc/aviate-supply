@@ -36,6 +36,12 @@ Compose intentionally leaves punchout disabled; configure the sandbox variables 
 - `POST /api/punchout/return`: same-origin JSON `{ "items": [{ "id": "safety-glasses", "quantity": 2 }] }`. Server prices the cart and emits XML plus the preapproved return URL. The browser submits an HTML form using `cXML-urlencoded`.
 - `POST /api/purchase-orders`: deliberately returns HTTP/cXML 501. Acceptance is not configured.
 
+## Run the local load test
+
+With Docker and OpenSSL available, run `npm run build` followed by `npm run test:punchout-load`. The script uses `openssl` on `PATH` by default. Set `OPENSSL_BIN` to its executable path if needed, such as `C:\Program Files\Git\usr\bin\openssl.exe` with Git for Windows.
+
+The benchmark creates disposable PostgreSQL and HTTPS fixtures with two mock buyers. It measures setup, one-time launch, session lookup, server-priced cart return, and a form post back to the mock buyer. It also checks that duplicate setup and launch requests are rejected and that a punchout session cannot use checkout. It runs in demo mode with the existing synthetic storefront catalog.
+
 ## Limits before partner certification
 
 Only create operations and test messages are supported. Product SKUs, classifications, units and prices are demonstration data. cXML is checked for well-formedness, explicit credentials and necessary fields; full DTD/schema and partner-profile validation are not implemented. Sample classifications are placeholders. No shipping/billing mapping or extrinsics, tax/freight pricing, edit/inspect, buyer-specific catalogs or contract pricing. Rate limiting and operational expiry purge remain deployment work. Browser-post retry is allowed until expiry; agreeing duplicate-requisition behavior is part of buyer certification. Do not enable this as a live production catalog.

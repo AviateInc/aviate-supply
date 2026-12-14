@@ -116,3 +116,11 @@ With the same two-million-row fixture, database limits, and eight-way concurrenc
 | Descending | 40/40      | 30 ms | 32 ms |
 
 The first-page, deep cursor, exact SKU, selective keyword, and no-results scenarios each passed all 40 requests. Production workload targets and load testing of the other commerce journeys remain open under LIVE-07.
+
+## Punchout sandbox load test — 2026-12-14
+
+`npm run test:punchout-load` passed 80 of 80 HTTPS round trips at eight-way concurrency. End-to-end latency was 34 ms at p50, 76 ms at p95, and 82 ms at maximum. Each round trip covers cXML setup, one-time launch, session lookup, server pricing, and a form post to the mock buyer. The run used a local TLS client and a PostgreSQL-backed standalone storefront in demo mode.
+
+Both mock buyers reused the same payload IDs. The benchmark verified distinct cart namespaces, buyer cookies and return URLs, and checked the returned SKU, quantity, unit price and total against each fixture. Replaying a setup for the same buyer or reusing its launch URL failed. Cart returns without a session or from an unapproved origin also failed, and checkout rejected active punchout sessions. PostgreSQL recorded 82 launched sessions including the two warm-ups and zero orders.
+
+This verifies the sandbox protocol under local load. Partner certification, buyer-specific pricing and production acceptance remain open. [Benchmark setup](punchout-sandbox.md#run-the-local-load-test)

@@ -19,6 +19,7 @@
         "test:auth-ui": "node scripts/check-auth-ui.mjs",
         "test:auth-browser": "node scripts/check-auth-browser.mjs",
         "test:catalog-load": "tsx scripts/benchmark-catalog.ts",
+        "test:punchout-load": "tsx scripts/benchmark-punchout.ts",
         "auth:check": "tsx scripts/check-auth.ts",
         "auth:cleanup": "tsx scripts/cleanup-auth.ts",
         "test:keycloak": "node scripts/verify-keycloak.mjs",

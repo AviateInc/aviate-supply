@@ -1,32 +1,21 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { once } from "node:events";
-import { access, readFile } from "node:fs/promises";
-import { createServer } from "node:net";
-import { performance } from "node:perf_hooks";
-import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
-import { Pool } from "pg";
+import { readFile } from "node:fs/promises";
+import type { Pool } from "pg";
 import { catalogPageSize } from "../lib/catalog-query";
 import { demoProducts } from "../lib/products";
+
+import {
+    databaseCpuLimit,
+    databaseMemoryMiB,
+    measure,
+    withBenchmarkApp,
+    withBenchmarkDatabase,
+} from "./lib/benchmark";
 
 const productCount = 2_000_000;
 const concurrency = 8;
 const requestsPerScenario = 40;
-const databaseCpuLimit = 6;
-const databaseMemoryMiB = 1152;
 const root = new URL("../", import.meta.url);
-const standalone = new URL(".next/standalone/", root);
-
-async function waitFor(check: () => Promise<boolean>, label: string) {
-    const deadline = Date.now() + 30_000;
-    while (Date.now() < deadline) {
-        if (await check().catch(() => false)) return;
-        await delay(250);
-    }
-    throw new Error(`Timed out waiting for ${label}`);
-}
 
 async function seed(database: Pool) {
     const templates = demoProducts.map((product) => ({
@@ -114,7 +103,6 @@ const scenarios = [
 ];
 
 async function fetchPage(origin: string, scenario: (typeof scenarios)[number]) {
-    const started = performance.now();
     const response = await fetch(origin + "/" + scenario.query, {
         signal: AbortSignal.timeout(15_000),
     });
@@ -132,172 +120,37 @@ async function fetchPage(origin: string, scenario: (typeof scenarios)[number]) {
             scenario.firstSku,
         );
     if (scenario.cards === 0) assert.ok(html.includes("No products found"));
-    return performance.now() - started;
-}
-
-async function measure(origin: string, scenario: (typeof scenarios)[number]) {
-    const elapsed: number[] = [];
-    const errors = new Map<string, number>();
-    const started = performance.now();
-    await Promise.all(
-        Array.from({ length: concurrency }, async (_, lane) => {
-            for (
-                let request = lane;
-                request < requestsPerScenario;
-                request += concurrency
-            ) {
-                try {
-                    elapsed.push(await fetchPage(origin, scenario));
-                } catch (error) {
-                    const message =
-                        error instanceof Error ? error.message : String(error);
-                    errors.set(message, (errors.get(message) ?? 0) + 1);
-                }
-            }
-        }),
-    );
-    const wall = performance.now() - started;
-    elapsed.sort((a, b) => a - b);
-    const percentile = (p: number) =>
-        elapsed.length
-            ? Math.round(elapsed[Math.ceil(p * elapsed.length) - 1])
-            : null;
-    return {
-        scenario: scenario.name,
-        requests: requestsPerScenario,
-        failures: requestsPerScenario - elapsed.length,
-        p50Ms: percentile(0.5),
-        p95Ms: percentile(0.95),
-        maxMs: percentile(1),
-        successfulRequestsPerSecond: Number(
-            ((elapsed.length * 1000) / wall).toFixed(1),
-        ),
-        errors: Object.fromEntries(errors),
-    };
 }
 
 async function main() {
-    await access(new URL("server.js", standalone)).catch(() => {
-        throw new Error(
-            "Run npm run build before benchmarking the standalone storefront.",
+    await withBenchmarkDatabase("catalog", async (database, databaseUrl) => {
+        await seed(database);
+        await withBenchmarkApp(
+            databaseUrl,
+            { CATALOG_MODE: "live" },
+            async (origin) => {
+                console.log(
+                    `${concurrency} concurrent requests, ${requestsPerScenario} requests per scenario, PostgreSQL limited to ${databaseCpuLimit} CPUs and ${databaseMemoryMiB} MiB, Redis disabled`,
+                );
+                for (const scenario of scenarios) {
+                    try {
+                        await fetchPage(origin, scenario);
+                    } catch (error) {
+                        console.error(`${scenario.name} warm-up failed`, error);
+                    }
+                    const result = await measure(
+                        requestsPerScenario,
+                        concurrency,
+                        () => fetchPage(origin, scenario),
+                    );
+                    console.log(
+                        JSON.stringify({ scenario: scenario.name, ...result }),
+                    );
+                    if (result.failures) process.exitCode = 1;
+                }
+            },
         );
     });
-    const name = "aviate-catalog-benchmark-" + randomBytes(5).toString("hex");
-    const password = randomBytes(24).toString("base64url");
-    const docker = (...args: string[]) =>
-        execFileSync("docker", args, {
-            encoding: "utf8",
-            timeout: 60_000,
-            windowsHide: true,
-            env: { ...process.env, POSTGRES_PASSWORD: password },
-        }).trim();
-    docker(
-        "run",
-        "--detach",
-        "--rm",
-        "--name",
-        name,
-        "--memory",
-        `${databaseMemoryMiB}m`,
-        "--cpus",
-        String(databaseCpuLimit),
-        "-p",
-        "127.0.0.1::5432",
-        "-e",
-        "POSTGRES_PASSWORD",
-        "-e",
-        "POSTGRES_DB=catalog_benchmark",
-        "postgres:17-alpine",
-        "-c",
-        "shared_buffers=128MB",
-        "-c",
-        "maintenance_work_mem=96MB",
-        "-c",
-        "max_parallel_maintenance_workers=0",
-        "-c",
-        "max_parallel_workers_per_gather=0",
-    );
-
-    try {
-        const address = docker("port", name, "5432/tcp");
-        assert.match(address, /^127\.0\.0\.1:\d+$/);
-        const databaseUrl = `postgresql://postgres:${password}@${address}/catalog_benchmark`;
-        const database = new Pool({
-            connectionString: databaseUrl,
-            max: 1,
-            connectionTimeoutMillis: 1500,
-        });
-        try {
-            await waitFor(
-                async () => (await database.query("SELECT 1")).rowCount === 1,
-                "benchmark PostgreSQL",
-            );
-            await seed(database);
-        } finally {
-            await database.end();
-        }
-
-        const reservation = createServer();
-        reservation.listen(0, "127.0.0.1");
-        await once(reservation, "listening");
-        const bound = reservation.address();
-        assert.ok(bound && typeof bound !== "string");
-        const { port } = bound;
-        await new Promise<void>((resolve) =>
-            reservation.close(() => resolve()),
-        );
-        const origin = `http://127.0.0.1:${port}`;
-        const app = spawn(process.execPath, ["server.js"], {
-            cwd: fileURLToPath(standalone),
-            env: {
-                ...process.env,
-                APP_ORIGIN: origin,
-                PORT: String(port),
-                HOSTNAME: "127.0.0.1",
-                DATABASE_URL: databaseUrl,
-                REDIS_URL: "",
-                AUTH_ENABLED: "false",
-                CATALOG_MODE: "live",
-                PUNCHOUT_SANDBOX_ENABLED: "false",
-                SANDBOX_ORDERS_ENABLED: "false",
-            },
-            stdio: ["ignore", "ignore", "inherit"],
-            windowsHide: true,
-        });
-        const closed = once(app, "close");
-        try {
-            await waitFor(async () => {
-                const health = await fetch(origin + "/api/health", {
-                    signal: AbortSignal.timeout(1500),
-                });
-                if (!health.ok) return false;
-                const status = await health.json();
-                return (
-                    status.catalog === "live" && status.database === "connected"
-                );
-            }, "live benchmark storefront");
-            console.log(
-                `${concurrency} concurrent requests, ${requestsPerScenario} requests per scenario, PostgreSQL limited to ${databaseCpuLimit} CPUs and ${databaseMemoryMiB} MiB, Redis disabled`,
-            );
-            const results = [];
-            for (const scenario of scenarios) {
-                try {
-                    await fetchPage(origin, scenario);
-                } catch (error) {
-                    console.error(`${scenario.name} warm-up failed`, error);
-                }
-                results.push(await measure(origin, scenario));
-                console.log(JSON.stringify(results.at(-1)));
-            }
-            if (results.some((result) => result.failures > 0))
-                process.exitCode = 1;
-        } finally {
-            if (app.exitCode === null) app.kill();
-            await closed;
-        }
-    } finally {
-        docker("stop", "-t", "1", name);
-    }
 }
 
 main().catch((error: unknown) => {
