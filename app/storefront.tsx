@@ -51,11 +51,13 @@ export default function Storefront({
     filters,
     organizations,
     sandboxCheckout,
+    openCart,
 }: {
     catalog: CatalogPage;
     filters: CatalogFilters;
     organizations: { id: string; name: string }[];
     sandboxCheckout: boolean;
+    openCart: boolean;
 }) {
     const { products: visible, mode } = catalog;
     const { q: query, category, supplier, sort, organization } = filters;
@@ -79,7 +81,7 @@ export default function Storefront({
     } = useShoppingCart(organization);
     const addressCheckout =
         account && !punchout && (mode === "live" || sandboxCheckout);
-    const [cartOpen, setCartOpen] = useState(false);
+    const [cartOpen, setCartOpen] = useState(openCart);
     const [selected, setSelected] = useState<Product | null>(null);
     const [checkout, setCheckout] = useState(false);
     const [result, setResult] = useState("");

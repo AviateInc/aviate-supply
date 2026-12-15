@@ -180,3 +180,5 @@ The billing follow-up verified the saved billing default and same-as-shipping ch
 Mobile Chromium verified the path from Your Account through order search to the detail and tracking information.
 
 The filter follow-up verified inclusive Pacific Time dates across the spring daylight-saving transition, one-sided ranges, status and search combinations, and pagination with all filters carried forward. Invalid filters displayed an error without returning order results. Mobile Chromium verified applying and clearing the filters.
+
+The reorder follow-up verified exact supplier and SKU matching, current contract pricing, public pricing after membership removal, and exclusion of inactive items. The cart kept higher existing quantities and unrelated items. Retries left quantities unchanged, and a stale price preview or another account's order could not be saved. Mobile Chromium verified the reorder preview, save and direct link to the cart.

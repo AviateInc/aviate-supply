@@ -11,7 +11,8 @@ export default async function Page({
 }: {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-    const { filters, position } = readCatalogQuery(await searchParams);
+    const params = await searchParams;
+    const { filters, position } = readCatalogQuery(params);
     const sandboxCheckout = sandboxOrdersEnabled();
     const account =
         process.env.CATALOG_MODE === "live" || sandboxCheckout
@@ -32,6 +33,7 @@ export default async function Page({
             filters={{ ...filters, organization }}
             organizations={organizations}
             sandboxCheckout={sandboxCheckout}
+            openCart={params.cart === "open"}
         />
     );
 }

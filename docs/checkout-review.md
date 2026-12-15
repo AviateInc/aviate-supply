@@ -9,3 +9,5 @@ The browser keeps an unresolved confirmation token in session storage so a reloa
 With Docker running, run `npm run build` followed by `npm run test:checkout`. The verification creates synthetic buyers, organizations, addresses and carts in a disposable PostgreSQL database and exercises the checkout routes with the production storefront build.
 
 The sandbox receipt links to the purchaser's order details. The buyer can find the same order later under **Your account → Your orders**, including saved line prices and simulated supplier updates.
+
+The order detail offers a reorder preview with historical prices, current prices and availability. Reorder matches the current catalog by supplier and SKU. Live reorder uses the original organization's pricing when the purchaser still has buyer access and public prices otherwise. Demo reorder uses sample prices. Saving adds available items to the personal cart and keeps the higher of the existing and reviewed quantities. A changed preview requires another review before saving.

@@ -455,6 +455,38 @@ async function main() {
                 console.log(
                     "PASS shipping and billing ownership, stale address/cart/pricing, unavailable items, membership and six concurrent confirmations of one sandbox order",
                 );
+                const reorderPath = `/api/account/orders/${orderId}/reorder`;
+                const beforeReorder = await json(
+                    await setCart(4, [
+                        { id: "copy-paper", quantity: 3 },
+                        { id: "work-gloves", quantity: 1 },
+                    ]),
+                    200,
+                );
+                const draft = await json(
+                    await send(reorderPath, { action: "preview" }),
+                    200,
+                );
+                assert.equal(
+                    draft.lines.find(
+                        ({ sku }: { sku: string }) => sku === "DEMO-GR-001",
+                    ).currentCents,
+                    1245,
+                );
+                const add = {
+                    action: "add",
+                    mergeId: randomUUID(),
+                    preview: draft.preview,
+                };
+                await json(await send(reorderPath, add), 200);
+                await json(await send(reorderPath, add), 200);
+                const reordered = await json(await send("/api/cart"), 200);
+                assert.equal(reordered.revision, beforeReorder.revision + 1);
+                assert.deepEqual(reordered.items, [
+                    { id: "copy-paper", quantity: 3 },
+                    { id: "safety-glasses", quantity: 1 },
+                    { id: "work-gloves", quantity: 1 },
+                ]);
             },
         );
 
@@ -511,6 +543,74 @@ async function main() {
                 );
                 const detailPath = `/account/orders/${savedOrder.id}`;
                 const outsider = client(origin, other.cookie);
+                const reorderPath = `/api${detailPath}/reorder`;
+                await database.query(`INSERT INTO products (id,sku,name,supplier,category,unit,uom,price_cents,active)
+                  VALUES ('live-paper','DEMO-ST-001','Current paper','Staples','Office','each','EA',5900,true),
+                         ('wrong-supplier','DEMO-ST-001','Unmatched paper','Grainger','Office','each','EA',100,true),
+                         ('inactive-glasses','DEMO-GR-001','Inactive glasses','Grainger','Office','each','EA',100,false)`);
+                await database.query(
+                    "INSERT INTO organization_product_prices(organization_id,product_id,unit_price_cents) VALUES ($1,'live-paper',4200)",
+                    [organizationId],
+                );
+                const preview = await json(
+                    await send(reorderPath, { action: "preview" }),
+                    200,
+                );
+                assert.equal(preview.organization, organizationId);
+                const paper = preview.lines.find(
+                    ({ sku }: { sku: string }) => sku === "DEMO-ST-001",
+                );
+                assert.equal(paper.productId, "live-paper");
+                assert.equal(paper.previousCents, 4899);
+                assert.equal(paper.currentCents, 4200);
+                assert.equal(
+                    preview.lines.find(
+                        ({ sku }: { sku: string }) => sku === "DEMO-GR-001",
+                    ).currentCents,
+                    null,
+                );
+                await json(
+                    await send(
+                        reorderPath,
+                        { action: "preview" },
+                        "https://unapproved.invalid",
+                    ),
+                    403,
+                );
+                await database.query(
+                    "UPDATE organization_product_prices SET unit_price_cents=4300 WHERE organization_id=$1 AND product_id='live-paper'",
+                    [organizationId],
+                );
+                await json(
+                    await send(reorderPath, {
+                        action: "add",
+                        mergeId: randomUUID(),
+                        preview: preview.preview,
+                    }),
+                    409,
+                );
+                const refreshed = await json(
+                    await send(reorderPath, { action: "preview" }),
+                    200,
+                );
+                await json(
+                    await send(reorderPath, {
+                        action: "add",
+                        mergeId: randomUUID(),
+                        preview: refreshed.preview,
+                    }),
+                    200,
+                );
+                const reordered = await json(await send("/api/cart"), 200);
+                assert.equal(reordered.subtotalCents, 8100);
+                assert.deepEqual(reordered.items, [
+                    { id: "live-checkout-fixture", quantity: 2 },
+                    { id: "live-paper", quantity: 1 },
+                ]);
+                assert.equal(
+                    (await database.query("SELECT id FROM orders")).rowCount,
+                    1,
+                );
                 await database.query(
                     "INSERT INTO organization_memberships(user_id,organization_id,role) VALUES ($1,$2,'buyer')",
                     [other.id, organizationId],
@@ -518,6 +618,32 @@ async function main() {
                 await database.query(
                     "DELETE FROM organization_memberships WHERE user_id=$1 AND organization_id=$2",
                     [buyer.id, organizationId],
+                );
+                const publicPreview = await json(
+                    await send(reorderPath, { action: "preview" }),
+                    200,
+                );
+                assert.equal(publicPreview.organization, "public");
+                assert.equal(
+                    publicPreview.lines.find(
+                        ({ sku }: { sku: string }) => sku === "DEMO-ST-001",
+                    ).currentCents,
+                    5900,
+                );
+                await json(
+                    await outsider(reorderPath, { action: "preview" }),
+                    404,
+                );
+                await json(
+                    await outsider(reorderPath, {
+                        action: "add",
+                        mergeId: randomUUID(),
+                        preview: refreshed.preview,
+                    }),
+                    404,
+                );
+                console.log(
+                    "PASS current-price reorder, unavailable SKU exclusion, merge replay, and account ownership",
                 );
                 const legacyId = randomUUID();
                 await database.query(

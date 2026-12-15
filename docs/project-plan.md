@@ -92,7 +92,7 @@ Signed-in buyers can select saved shipping and billing addresses and review thei
 
 ## Customer order history checkpoint
 
-Customers can reopen a sandbox order from their checkout receipt or the Your Orders page. The list supports search, order-status filters, inclusive Pacific Time date ranges and pagination. Order details show saved line prices and the latest simulated fulfillment status and tracking for each supplier. Access follows the original purchaser account. This advances CUST-01, CUST-02 and CUST-03. Reordering, split packages and live supplier tracking remain open.
+Customers can reopen a sandbox order from their checkout receipt or the Your Orders page. The list supports search, order-status filters, inclusive Pacific Time date ranges and pagination. Order details show saved line prices and the latest simulated fulfillment status and tracking for each supplier. Customers can review current prices and availability and save reorder quantities to their cart. Access follows the original purchaser account. This advances CUST-01, CUST-02 and CUST-03. Split packages and live supplier tracking remain open.
 
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 

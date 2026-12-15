@@ -4,6 +4,7 @@ import { currentAccount } from "@/lib/auth/session";
 import { getAccountOrder, orderStatusLabels } from "@/lib/account-orders";
 import { money } from "@/lib/products";
 import { orderDate, ordersPath } from "../order-display";
+import Reorder from "./reorder";
 
 export const metadata = { title: "Order details | Aviate Supply" };
 export const dynamic = "force-dynamic";
@@ -78,6 +79,7 @@ export default async function Order({
                     </table>
                 </div>
             </section>
+            {order.lines.length > 0 && <Reorder orderId={order.id} />}
             <section className="account-card">
                 <h2>Simulated fulfillment</h2>
                 {order.shipments.length ? (

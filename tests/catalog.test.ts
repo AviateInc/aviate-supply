@@ -4,7 +4,11 @@ import { test } from "node:test";
 import { createTestPostgres } from "./support/postgres";
 import { queryLivePage } from "../lib/catalog";
 import { readCatalogQuery, catalogPageSize } from "../lib/catalog-query";
-import { demoCatalogPage, demoProductsById } from "../lib/demo-catalog";
+import {
+    demoCatalogPage,
+    demoProductBySku,
+    demoProductsById,
+} from "../lib/demo-catalog";
 import { demoProducts } from "../lib/products";
 import { priceCart } from "../lib/cart";
 import type { AuthDatabase } from "../lib/auth/session";
@@ -33,6 +37,14 @@ test("two million demo listings are paged, unique, and purchasable by stable ID"
     assert.equal(last.products.length, 8);
     const product = last.products[0];
     assert.deepEqual(demoProductsById([product.id]), [product]);
+    assert.deepEqual(demoProductBySku(product.supplier, product.sku), product);
+    assert.equal(
+        demoProductBySku(
+            product.supplier === "Grainger" ? "Staples" : "Grainger",
+            product.sku,
+        ),
+        undefined,
+    );
     assert.deepEqual(
         demoProductsById([
             "sample-safety-glasses-250000",

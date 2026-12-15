@@ -34,6 +34,20 @@ export function demoProductsById(ids: string[]): Product[] {
     });
 }
 
+export function demoProductBySku(supplier: string, sku: string) {
+    const variant = /^(.*)-V(\d{6})$/.exec(sku);
+    const template = demoProducts.find(
+        (product) =>
+            product.supplier === supplier &&
+            product.sku === (variant?.[1] ?? sku),
+    );
+    if (!template) return undefined;
+    if (!variant) return template;
+    const serial = Number(variant[2]);
+    if (serial > 0 && serial < productsPerTemplate)
+        return sample(template, serial);
+}
+
 export function demoCatalogPage(
     filters: CatalogFilters,
     requestedPage: number,

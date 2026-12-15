@@ -24,6 +24,7 @@ type OrderSummary = {
     status: OrderStatus;
 };
 type OrderDetail = OrderSummary & {
+    organization_id: string | null;
     lines: {
         id: string;
         supplier: string;
@@ -120,7 +121,7 @@ export async function getAccountOrder(
         rows: [order],
     } = await database.query<OrderDetail>(
         `WITH owned_order AS (
-            SELECT o.id,o.created_at,o.subtotal_cents,o.status ${ownedOrders} AND o.id=$2
+            SELECT o.id,o.created_at,o.subtotal_cents,o.status,o.organization_id ${ownedOrders} AND o.id=$2
          ) SELECT o.*,
              COALESCE((SELECT jsonb_agg(line ORDER BY line.supplier,line.sku_snapshot,line.id) FROM (
                  SELECT id,supplier,sku_snapshot,description_snapshot,uom_snapshot,quantity,unit_price_cents

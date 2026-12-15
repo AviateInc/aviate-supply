@@ -8,7 +8,11 @@ import {
     type CatalogFilters,
     type CatalogPosition,
 } from "./catalog-query";
-import { demoCatalogPage, demoProductsById } from "./demo-catalog";
+import {
+    demoCatalogPage,
+    demoProductBySku,
+    demoProductsById,
+} from "./demo-catalog";
 import {
     authorizedPricing,
     type OrganizationPricing,
@@ -246,4 +250,26 @@ export async function cartProducts(
         pricing ? [ids, pricing.organizationId, pricing.userId] : [ids],
     );
     return result.rows.map(toProduct);
+}
+
+export async function reorderProducts(
+    items: { supplier: string; sku: string }[],
+    pricing: OrganizationPricing | null,
+): Promise<Product[]> {
+    if (!items.length) return [];
+    if (process.env.CATALOG_MODE !== "live") {
+        return items.flatMap(({ supplier, sku }) => {
+            const product = demoProductBySku(supplier, sku);
+            return product ? [product] : [];
+        });
+    }
+    const { rows } = await db().query<{ id: string }>(
+        `SELECT p.id FROM products p JOIN jsonb_to_recordset($1::jsonb) AS i(supplier text,sku text)
+         ON (p.supplier,p.sku)=(i.supplier,i.sku) WHERE p.active`,
+        [JSON.stringify(items)],
+    );
+    return cartProducts(
+        rows.map(({ id }) => id),
+        pricing,
+    );
 }

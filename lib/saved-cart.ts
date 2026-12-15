@@ -143,7 +143,7 @@ export async function changeSavedCart(
             if (receipt.rows.length) {
                 if (receipt.rows[0].payload_hash !== payloadHash)
                     throw new CartConflict(
-                        "This guest cart changed. Refresh and review it before merging.",
+                        "The items for this cart merge changed. Review them before merging again.",
                     );
                 await client.query("COMMIT");
                 return { ownerId: session.user.id, revision, items: previous };
