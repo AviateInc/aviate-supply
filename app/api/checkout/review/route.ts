@@ -20,6 +20,10 @@ const inputSchema = z
     .object({
         addressId: z.uuid(),
         addressRevision: z.number().int().positive(),
+        billingAddress: z
+            .object({ id: z.uuid(), revision: z.number().int().positive() })
+            .strict()
+            .optional(),
         cartRevision: z.number().int().nonnegative(),
         expectedSubtotalCents: z.number().int().nonnegative().nullable(),
     })
@@ -80,6 +84,18 @@ export async function POST(request: Request) {
                 "The shipping address is unavailable or changed. Select a current address.",
                 409,
             );
+        const billingAddress = input.billingAddress
+            ? addresses.find(
+                  ({ id, revision }) =>
+                      id === input.billingAddress?.id &&
+                      revision === input.billingAddress.revision,
+              )
+            : address;
+        if (!billingAddress)
+            return failure(
+                "The billing address is unavailable or changed. Select a current address.",
+                409,
+            );
         const products = await cartProducts(
             cart.items.map(({ id }) => id),
             scope,
@@ -99,6 +115,10 @@ export async function POST(request: Request) {
                       organizationId: scope?.organizationId ?? null,
                       addressId: address.id,
                       addressRevision: address.revision,
+                      billingAddress: {
+                          id: billingAddress.id,
+                          revision: billingAddress.revision,
+                      },
                       cartRevision: cart.revision,
                       items: cart.items,
                       expectedSubtotalCents: subtotalCents,
@@ -111,6 +131,7 @@ export async function POST(request: Request) {
         return Response.json(
             {
                 address,
+                billingAddress,
                 organization:
                     organizations.find(({ id }) => id === scope?.organizationId)
                         ?.name ?? null,

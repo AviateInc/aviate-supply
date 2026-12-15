@@ -17,6 +17,7 @@ const secret = randomBytes(32).toString("base64url");
 const clientSecret = randomBytes(24).toString("base64url");
 const organizationId = randomUUID();
 const addressId = randomUUID();
+const billingId = randomUUID();
 const otherAddressId = randomUUID();
 const items = [
     { id: "copy-paper", quantity: 1 },
@@ -37,6 +38,13 @@ const address = {
     instructions: "Use receiving door.",
     defaultShipping: true,
     defaultBilling: false,
+};
+const billingAddress = {
+    ...address,
+    label: "Billing",
+    line1: "300 Billing Street",
+    defaultShipping: false,
+    defaultBilling: true,
 };
 const runtime = {
     AUTH_ENABLED: "true",
@@ -141,6 +149,7 @@ async function main() {
                 const checkoutPath = `/checkout?organization=${organizationId}`;
                 const reviewPath = `/api/checkout/review?organization=${organizationId}`;
                 const confirmPath = "/api/checkout/confirm";
+                let billingRevision = 1;
                 const setCart = (revision: number, lines = items) =>
                     send("/api/cart", {
                         action: "replace",
@@ -157,6 +166,10 @@ async function main() {
                     send(reviewPath, {
                         addressId,
                         addressRevision,
+                        billingAddress: {
+                            id: billingId,
+                            revision: billingRevision,
+                        },
                         cartRevision,
                         expectedSubtotalCents: subtotalCents,
                         ...fields,
@@ -185,6 +198,15 @@ async function main() {
                     }),
                     200,
                 );
+                await json(
+                    await send("/api/account/addresses", {
+                        action: "create",
+                        ownerId: buyer.id,
+                        id: billingId,
+                        address: billingAddress,
+                    }),
+                    200,
+                );
                 assert.equal((await json(await setCart(0), 200)).revision, 1);
                 const page = await send(checkoutPath);
                 assert.equal(page.status, 200);
@@ -194,6 +216,10 @@ async function main() {
                         html.includes(address.line1),
                 );
                 assert.ok(!html.includes("Private outsider address"));
+                assert.ok(
+                    html.includes("Saved billing address") &&
+                        html.includes(billingAddress.line1),
+                );
                 await json(await guest(reviewPath, {}), 401);
                 await json(
                     await send(reviewPath, {}, "https://unapproved.invalid"),
@@ -204,9 +230,18 @@ async function main() {
                     await review(1, 1, { addressId: otherAddressId }),
                     409,
                 );
+                await json(
+                    await review(1, 1, {
+                        billingAddress: { id: otherAddressId, revision: 1 },
+                    }),
+                    409,
+                );
 
                 const first = await json(
-                    await review(1, 1, { expectedSubtotalCents: 100 }),
+                    await review(1, 1, {
+                        expectedSubtotalCents: 100,
+                        billingAddress: undefined,
+                    }),
                     200,
                 );
                 assert.equal(first.pricesChanged, true);
@@ -216,6 +251,7 @@ async function main() {
                     "Checkout fixture organization",
                 );
                 assert.equal(first.address.id, addressId);
+                assert.equal(first.billingAddress.id, addressId);
                 await json(
                     await outsider(confirmPath, {
                         reviewToken: first.reviewToken,
@@ -234,6 +270,25 @@ async function main() {
                 );
                 await json(await confirm(first.reviewToken), 409);
                 await json(await review(1, 1), 409);
+
+                const staleBilling = await json(await review(2, 1), 200);
+                assert.equal(staleBilling.billingAddress.id, billingId);
+                await json(
+                    await send("/api/account/addresses", {
+                        action: "update",
+                        ownerId: buyer.id,
+                        id: billingId,
+                        revision: 1,
+                        address: {
+                            ...billingAddress,
+                            line1: "400 Billing Street",
+                        },
+                    }),
+                    200,
+                );
+                await json(await confirm(staleBilling.reviewToken), 409);
+                await json(await review(2, 1), 409);
+                billingRevision = 2;
 
                 const staleCart = await json(await review(2, 1), 200);
                 assert.equal(
@@ -258,6 +313,22 @@ async function main() {
                 const binding = payload.review as Parameters<
                     typeof sealSandboxReview
                 >[0];
+                await json(
+                    await confirm(
+                        await encryptAuth(
+                            {
+                                review: {
+                                    ...binding,
+                                    billingAddress: undefined,
+                                },
+                            },
+                            secret,
+                            "sandbox-checkout-review",
+                            1800,
+                        ),
+                    ),
+                    409,
+                );
                 const { lines } = priceCart(
                     items,
                     demoProductsById(items.map(({ id }) => id)),
@@ -354,7 +425,7 @@ async function main() {
                 assert.deepEqual(consumed.items, []);
                 assert.equal(consumed.revision, 4);
                 const order = (
-                    await database.query(`SELECT o.id,o.is_sandbox,o.organization_id,d.shipping_snapshot
+                    await database.query(`SELECT o.id,o.is_sandbox,o.organization_id,d.shipping_snapshot,d.billing_snapshot
                 FROM orders o JOIN sandbox_order_details d ON d.order_id=o.id`)
                 ).rows;
                 assert.equal(order.length, 1);
@@ -366,6 +437,13 @@ async function main() {
                     "200 Test Street",
                 );
                 assert.equal(
+                    order[0].billing_snapshot.line1,
+                    "400 Billing Street",
+                );
+                assert.ok(
+                    !Object.hasOwn(order[0].billing_snapshot, "instructions"),
+                );
+                assert.equal(
                     (
                         await database.query(
                             "SELECT 1 FROM sandbox_fulfillment_jobs WHERE order_id=$1",
@@ -375,7 +453,7 @@ async function main() {
                     2,
                 );
                 console.log(
-                    "PASS owned address review, organization membership, stale cart/address/pricing, unavailable items, and six concurrent confirmations of one sandbox order",
+                    "PASS shipping and billing ownership, stale address/cart/pricing, unavailable items, membership and six concurrent confirmations of one sandbox order",
                 );
             },
         );
@@ -407,6 +485,7 @@ async function main() {
                         {
                             addressId,
                             addressRevision: 2,
+                            billingAddress: { id: billingId, revision: 2 },
                             cartRevision: 1,
                             expectedSubtotalCents: 3800,
                         },
@@ -414,6 +493,7 @@ async function main() {
                     200,
                 );
                 assert.equal(live.subtotalCents, 3800);
+                assert.equal(live.billingAddress.line1, "400 Billing Street");
                 assert.equal(live.reviewToken, null);
                 await json(await send("/api/checkout/confirm", {}), 404);
                 assert.equal(

@@ -9,6 +9,7 @@ import { money } from "@/lib/products";
 
 type Review = {
     address: SavedAddress;
+    billingAddress: SavedAddress;
     organization: string | null;
     lines: {
         id: string;
@@ -23,6 +24,30 @@ type Review = {
 };
 
 type Receipt = { orderId: string; subtotalCents: number };
+
+function AddressPreview({ address }: { address: SavedAddress }) {
+    return (
+        <address>
+            {address.recipient}
+            <br />
+            {address.company && (
+                <>
+                    {address.company}
+                    <br />
+                </>
+            )}
+            {address.line1}
+            <br />
+            {address.line2 && (
+                <>
+                    {address.line2}
+                    <br />
+                </>
+            )}
+            {address.city}, {address.region} {address.postalCode}
+        </address>
+    );
+}
 
 async function post(url: string, body: object) {
     const response = await fetch(url, {
@@ -55,6 +80,7 @@ export default function CheckoutReview({
 }) {
     const router = useRouter();
     const [addressId, setAddressId] = useState("");
+    const [billingId, setBillingId] = useState("");
     const [review, setReview] = useState<Review | null>(null);
     const [receipt, setReceipt] = useState<Receipt | null>(null);
     const [pending, setPending] = useState<string | null>(null);
@@ -67,6 +93,12 @@ export default function CheckoutReview({
         addresses.find(({ id }) => id === addressId) ??
         addresses.find(({ defaultShipping }) => defaultShipping) ??
         addresses[0];
+    const savedBilling =
+        billingId === "shipping"
+            ? undefined
+            : (addresses.find(({ id }) => id === billingId) ??
+              addresses.find(({ defaultBilling }) => defaultBilling));
+    const billing = savedBilling ?? address;
     const catalog = pricingHref("/", organization);
     const reviewToken = review?.reviewToken;
 
@@ -95,7 +127,8 @@ export default function CheckoutReview({
 
     async function reviewCart(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!address || !loaded || pending || locked.current) return;
+        if (!address || !billing || !loaded || pending || locked.current)
+            return;
         locked.current = true;
         setBusy(true);
         setError("");
@@ -106,6 +139,10 @@ export default function CheckoutReview({
                 {
                     addressId: address.id,
                     addressRevision: address.revision,
+                    billingAddress: {
+                        id: billing.id,
+                        revision: billing.revision,
+                    },
                     cartRevision,
                     expectedSubtotalCents: subtotalCents,
                 },
@@ -206,30 +243,17 @@ export default function CheckoutReview({
                         {review.organization ?? "your personal account"}
                     </p>
                     <h3>Shipping address</h3>
-                    <address>
-                        {review.address.recipient}
-                        <br />
-                        {review.address.company && (
-                            <>
-                                {review.address.company}
-                                <br />
-                            </>
-                        )}
-                        {review.address.line1}
-                        <br />
-                        {review.address.line2 && (
-                            <>
-                                {review.address.line2}
-                                <br />
-                            </>
-                        )}
-                        {review.address.city}, {review.address.region}{" "}
-                        {review.address.postalCode}
-                    </address>
+                    <AddressPreview address={review.address} />
                     {review.address.instructions && (
                         <p>
                             Delivery instructions: {review.address.instructions}
                         </p>
+                    )}
+                    <h3>Billing address</h3>
+                    {review.billingAddress.id === review.address.id ? (
+                        <p>Same as shipping address</p>
+                    ) : (
+                        <AddressPreview address={review.billingAddress} />
                     )}
                     {review.pricesChanged && (
                         <p className="notice" role="status">
@@ -288,12 +312,12 @@ export default function CheckoutReview({
                         className="text-button"
                         onClick={() => setReview(null)}
                     >
-                        Change shipping address
+                        Change addresses
                     </button>
                 </section>
             ) : (
                 <section className="account-card">
-                    <h2>Shipping address</h2>
+                    <h2>Shipping and billing</h2>
                     {!addresses.length ? (
                         <p>Save a shipping address to review your order.</p>
                     ) : (
@@ -309,6 +333,25 @@ export default function CheckoutReview({
                                         setAddressId(event.target.value)
                                     }
                                 >
+                                    {addresses.map((saved) => (
+                                        <option key={saved.id} value={saved.id}>
+                                            {saved.label} · {saved.line1},{" "}
+                                            {saved.city}, {saved.region}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label>
+                                Saved billing address
+                                <select
+                                    value={savedBilling?.id ?? "shipping"}
+                                    onChange={(event) =>
+                                        setBillingId(event.target.value)
+                                    }
+                                >
+                                    <option value="shipping">
+                                        Same as shipping address
+                                    </option>
                                     {addresses.map((saved) => (
                                         <option key={saved.id} value={saved.id}>
                                             {saved.label} · {saved.line1},{" "}

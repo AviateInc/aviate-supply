@@ -19,11 +19,19 @@ const orderCommand = z
     })
     .strict();
 
+const billingSelection = z
+    .object({
+        id: z.uuid().transform((id) => id.toLowerCase()),
+        revision: z.number().int().min(1).max(2_147_483_647),
+    })
+    .strict();
+
 const checkoutReview = orderCommand.extend({
     ownerId: z.uuid(),
     cartRevision: z.number().int().nonnegative(),
     organizationId: z.uuid().nullable(),
     priceHash: z.string().regex(/^[a-f0-9]{64}$/),
+    billingAddress: billingSelection.optional(),
 });
 const reviewPurpose = "sandbox-checkout-review";
 
@@ -46,7 +54,9 @@ export function checkoutPriceHash(
 }
 
 export async function sealSandboxReview(
-    review: z.infer<typeof checkoutReview>,
+    review: z.infer<typeof checkoutReview> & {
+        billingAddress: z.infer<typeof billingSelection>;
+    },
     secret: string,
 ) {
     return encryptAuth(
@@ -115,6 +125,7 @@ async function persistSandboxOrder(
         organizationId: string | null;
         priceHash: string;
         expired: boolean;
+        billingAddress?: z.infer<typeof billingSelection>;
     },
 ) {
     const {
@@ -139,6 +150,12 @@ async function persistSandboxOrder(
                           checkout.cartRevision,
                           checkout.organizationId,
                           checkout.priceHash,
+                          ...(checkout.billingAddress
+                              ? [
+                                    checkout.billingAddress.id,
+                                    checkout.billingAddress.revision,
+                                ]
+                              : []),
                       ]
                     : []),
             ]),
@@ -190,6 +207,10 @@ async function persistSandboxOrder(
                 "This checkout review expired. Review your cart again.",
             );
         if (checkout) {
+            if (!checkout.billingAddress)
+                throw new SandboxOrderConflict(
+                    "Review your billing address before confirming this order.",
+                );
             if (checkout.organizationId) {
                 const membership = await client.query(
                     `SELECT 1 FROM organization_memberships
@@ -222,6 +243,24 @@ async function persistSandboxOrder(
                 "The shipping address is unavailable or changed. Review it and try again.",
             );
 
+        let billingSnapshot = null;
+        if (checkout?.billingAddress) {
+            const billing = await client.query(
+                `SELECT recipient,company,line1,line2,city,region,postal_code AS "postalCode",country
+                 FROM account_addresses WHERE id=$1 AND user_id=$2 AND revision=$3`,
+                [
+                    checkout.billingAddress.id,
+                    session.user.id,
+                    checkout.billingAddress.revision,
+                ],
+            );
+            if (!billing.rows.length)
+                throw new SandboxOrderConflict(
+                    "The billing address is unavailable or changed. Review it and try again.",
+                );
+            billingSnapshot = billing.rows[0];
+        }
+
         const products = demoProductsById(sortedItems.map((item) => item.id));
         if (products.length !== sortedItems.length)
             throw new SandboxOrderConflict(
@@ -247,9 +286,16 @@ async function persistSandboxOrder(
         );
         const orderId = order.rows[0].id;
         await client.query(
-            `INSERT INTO sandbox_order_details(order_id,user_id,request_id,request_hash,shipping_snapshot)
-             VALUES ($1,$2,$3,$4,$5)`,
-            [orderId, session.user.id, requestId, requestHash, address.rows[0]],
+            `INSERT INTO sandbox_order_details(order_id,user_id,request_id,request_hash,shipping_snapshot,billing_snapshot)
+             VALUES ($1,$2,$3,$4,$5,$6)`,
+            [
+                orderId,
+                session.user.id,
+                requestId,
+                requestHash,
+                address.rows[0],
+                billingSnapshot,
+            ],
         );
         for (const { product, quantity, unitCents } of lines) {
             await client.query(

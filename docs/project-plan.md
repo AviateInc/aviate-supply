@@ -88,7 +88,7 @@ The live catalog and account cart use buyer-scoped product price overrides, with
 
 ## Checkout review checkpoint
 
-Signed-in buyers can select a saved shipping address and review their organization, items and server-priced subtotal. Sandbox confirmation revalidates the reviewed cart and address and records one order per review, with the saved cart cleared atomically. This advances PAY-02, PAY-05, PAY-06 and PAY-08. Billing selection, freight, tax, payment and live order acceptance remain open. [Checkout review](checkout-review.md)
+Signed-in buyers can select saved shipping and billing addresses and review their organization, items and server-priced subtotal. Sandbox confirmation revalidates the reviewed cart and both addresses, snapshots them, and records one order per review, with the saved cart cleared atomically. This advances PAY-02, PAY-05, PAY-06 and PAY-08. Postal validation, freight, tax, payment and live order acceptance remain open. [Checkout review](checkout-review.md)
 
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 

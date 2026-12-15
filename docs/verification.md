@@ -170,3 +170,5 @@ All 72 cases passed at eight-way concurrency with a p95 of 115 ms. Each case che
 `npm run test:checkout` verified address ownership, changed address and cart revisions, buyer membership removal, unavailable items, and changed line prices even when the subtotal stayed the same. Six concurrent confirmations returned one sandbox order and the saved cart was cleared once. Replaying the review after expiry returned the existing receipt. The live review used the organization price and the database still contained only the sandbox order.
 
 Chromium opened checkout from the storefront, reviewed the saved shipping address and server prices, then recovered the same confirmed receipt after a reload with an unresolved confirmation token.
+
+The billing follow-up verified the saved billing default and same-as-shipping choice in Chromium. The checkout integration check rejected a billing address owned by another account and required a new review after a billing edit. Six concurrent confirmations still produced one sandbox order, with distinct shipping and billing snapshots. The live review returned the selected billing address and the organization's contract price.
