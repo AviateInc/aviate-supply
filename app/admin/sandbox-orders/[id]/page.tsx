@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSandboxOrder } from "@/lib/sandbox-order-workspace";
 import { nextSandboxFulfillmentStatuses } from "@/lib/sandbox-fulfillment";
+import { packageProgress } from "@/lib/sandbox-packages";
+import SandboxPackageDetails from "../../../sandbox-package-details";
 import { money } from "@/lib/products";
 import WorkspaceFrame from "../../workspace-frame";
 import {
@@ -10,6 +12,7 @@ import {
     sandboxOrdersSession,
 } from "../workspace";
 import FulfillmentForm from "./fulfillment-form";
+import PackageForm from "./package-form";
 
 export const metadata = { title: "Sandbox order | Aviate Supply" };
 export const dynamic = "force-dynamic";
@@ -52,9 +55,7 @@ export default async function SandboxOrder({
                         </thead>
                         <tbody>
                             {order.lines.map((line) => (
-                                <tr
-                                    key={`${line.supplier}:${line.sku_snapshot}`}
-                                >
+                                <tr key={line.id}>
                                     <th scope="row">
                                         {line.description_snapshot}
                                     </th>
@@ -71,8 +72,31 @@ export default async function SandboxOrder({
                 </div>
             </section>
             {order.jobs.map((job) => {
-                const actions = nextSandboxFulfillmentStatuses(job.status);
+                const actions = nextSandboxFulfillmentStatuses(
+                    job.status,
+                ).filter((status) => status !== "shipped");
                 const latest = job.events[0];
+                const supplierLines = order.lines.filter(
+                    ({ supplier }) => supplier === job.supplier,
+                );
+                const allocated = new Map<string, number>();
+                for (const parcel of job.packages)
+                    for (const item of parcel.items)
+                        allocated.set(
+                            item.order_item_id,
+                            (allocated.get(item.order_item_id) ?? 0) +
+                                item.quantity,
+                        );
+                const remaining = supplierLines
+                    .map((line) => ({
+                        ...line,
+                        quantity: line.quantity - (allocated.get(line.id) ?? 0),
+                    }))
+                    .filter(({ quantity }) => quantity > 0);
+                const ordered = supplierLines.reduce(
+                    (sum, line) => sum + line.quantity,
+                    0,
+                );
                 return (
                     <section
                         className="account-card"
@@ -83,7 +107,9 @@ export default async function SandboxOrder({
                         <p>
                             Current status{" "}
                             <strong className="sandbox-status">
-                                {job.status}
+                                {job.packages.length
+                                    ? packageProgress(job.packages, ordered)
+                                    : job.status}
                             </strong>
                         </p>
                         {latest?.tracking_number && (
@@ -100,6 +126,29 @@ export default async function SandboxOrder({
                                 actions={actions}
                             />
                         )}
+                        {job.packages.map((parcel) => (
+                            <SandboxPackageDetails
+                                key={parcel.id}
+                                parcel={parcel}
+                            >
+                                {!parcel.delivered_at && (
+                                    <PackageForm
+                                        orderId={order.id}
+                                        supplier={job.supplier}
+                                        packageId={parcel.id}
+                                    />
+                                )}
+                            </SandboxPackageDetails>
+                        ))}
+                        {job.status === "acknowledged" &&
+                            remaining.length > 0 && (
+                                <PackageForm
+                                    key={job.packages.length}
+                                    orderId={order.id}
+                                    supplier={job.supplier}
+                                    lines={remaining}
+                                />
+                            )}
                         {job.events.length > 0 ? (
                             <div className="workspace-table">
                                 <table>

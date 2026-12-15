@@ -4,6 +4,7 @@ import type { AccountSession, AuthDatabase } from "./auth/session";
 import { db } from "./db";
 import type { Product } from "./products";
 import type { SandboxFulfillmentStatus } from "./sandbox-fulfillment";
+import { sandboxPackagesSql, type SandboxPackage } from "./sandbox-packages";
 
 type OrderSummary = {
     id: string;
@@ -12,6 +13,7 @@ type OrderSummary = {
 };
 
 type OrderLine = {
+    id: string;
     supplier: Product["supplier"];
     sku_snapshot: string;
     description_snapshot: string;
@@ -107,9 +109,9 @@ export async function getSandboxOrder(
 
     if (!order) return null;
 
-    const [lines, jobs, history] = await Promise.all([
+    const [lines, jobs, history, packageRows] = await Promise.all([
         connection.query<OrderLine>(
-            `SELECT supplier, sku_snapshot, description_snapshot, uom_snapshot, quantity, unit_price_cents
+            `SELECT id,supplier, sku_snapshot, description_snapshot, uom_snapshot, quantity, unit_price_cents
              FROM order_items WHERE order_id=$1 ORDER BY supplier, sku_snapshot`,
             [order.id],
         ),
@@ -125,6 +127,10 @@ export async function getSandboxOrder(
              WHERE e.order_id=$1 ORDER BY e.sequence DESC`,
             [order.id],
         ),
+        connection.query<{ packages: SandboxPackage[] }>(
+            sandboxPackagesSql("$1"),
+            [order.id],
+        ),
     ]);
 
     return {
@@ -137,6 +143,9 @@ export async function getSandboxOrder(
             return {
                 ...job,
                 events,
+                packages: packageRows.rows[0].packages.filter(
+                    ({ supplier }) => supplier === job.supplier,
+                ),
                 status: events[0]?.status ?? ("queued" as const),
             };
         }),

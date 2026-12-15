@@ -67,6 +67,32 @@ export function nextSandboxFulfillmentStatuses(status: SandboxSupplierStatus) {
 
 export class SandboxFulfillmentNotFound extends Error {}
 
+export async function lockSandboxFulfillmentJob(
+    client: Pick<AuthDatabase, "query">,
+    userId: string,
+    orderId: string,
+    supplier: string,
+) {
+    const actor = await client.query(
+        "SELECT id FROM app_users WHERE id=$1 AND disabled_at IS NULL AND email_verified=true FOR SHARE",
+        [userId],
+    );
+    if (!actor.rows.length) throw new AccessDenied();
+
+    // Legacy events and package changes share this lock.
+    const queued = await client.query(
+        `SELECT j.order_id FROM sandbox_fulfillment_jobs j
+         JOIN orders o ON o.id=j.order_id
+         WHERE j.order_id=$1 AND j.supplier=$2 AND o.is_sandbox
+         FOR UPDATE OF j`,
+        [orderId, supplier],
+    );
+    if (!queued.rows.length)
+        throw new SandboxFulfillmentNotFound(
+            "This sandbox supplier job was not found.",
+        );
+}
+
 export async function recordSandboxFulfillment(
     session: AccountSession,
     input: unknown,
@@ -91,24 +117,12 @@ export async function recordSandboxFulfillment(
 
     try {
         await client.query("BEGIN");
-        const actor = await client.query(
-            "SELECT id FROM app_users WHERE id=$1 AND disabled_at IS NULL AND email_verified=true FOR SHARE",
-            [session.user.id],
+        await lockSandboxFulfillmentJob(
+            client,
+            session.user.id,
+            orderId,
+            supplier,
         );
-        if (!actor.rows.length) throw new AccessDenied();
-
-        // Serialize events per supplier job, including updates from different administrators.
-        const queued = await client.query(
-            `SELECT j.order_id FROM sandbox_fulfillment_jobs j
-             JOIN orders o ON o.id=j.order_id
-             WHERE j.order_id=$1 AND j.supplier=$2 AND o.is_sandbox
-             FOR UPDATE OF j`,
-            [orderId, supplier],
-        );
-        if (!queued.rows.length)
-            throw new SandboxFulfillmentNotFound(
-                "This sandbox supplier job was not found.",
-            );
 
         const { rows } = await client.query<EventRow>(
             `SELECT ${eventColumns} FROM sandbox_fulfillment_events
@@ -130,6 +144,17 @@ export async function recordSandboxFulfillment(
                 throw new SandboxOrderConflict(
                     `Cannot record ${status} while this supplier job is ${currentStatus}.`,
                 );
+
+            if (status === "shipped" || status === "delivered") {
+                const packages = await client.query(
+                    "SELECT 1 FROM sandbox_fulfillment_packages WHERE order_id=$1 AND supplier=$2 LIMIT 1",
+                    [orderId, supplier],
+                );
+                if (packages.rows.length)
+                    throw new SandboxOrderConflict(
+                        "Record shipment updates on the individual packages.",
+                    );
+            }
 
             const carrier = shipment?.carrier ?? latest?.carrier ?? null;
             const trackingNumber =

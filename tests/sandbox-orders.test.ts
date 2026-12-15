@@ -6,6 +6,8 @@ import { createTestPostgres } from "./support/postgres";
 import { ZodError } from "zod";
 import { AccessDenied } from "../lib/auth/permissions";
 import type { AccountSession, AuthDatabase } from "../lib/auth/session";
+import { getAccountOrder } from "../lib/account-orders";
+import { packageProgress, recordSandboxPackage } from "../lib/sandbox-packages";
 import {
     nextSandboxFulfillmentStatuses,
     recordSandboxFulfillment,
@@ -460,6 +462,155 @@ test("sandbox intake snapshots an order and queues each supplier once, with scop
                             actor_id: ownerId,
                         },
                     ],
+                );
+            },
+        );
+
+        await context.test(
+            "split packages cannot exceed supplier quantities and track delivery independently",
+            async () => {
+                const { orderId } = otherReceipt;
+                const order = await getSandboxOrder(admin, orderId, database);
+                const glasses = order?.lines.find(
+                    ({ sku_snapshot }) => sku_snapshot === "DEMO-GR-001",
+                );
+                const gloves = order?.lines.find(
+                    ({ sku_snapshot }) => sku_snapshot === "DEMO-GR-003",
+                );
+                const paper = order?.lines.find(
+                    ({ supplier }) => supplier === "Staples",
+                );
+                assert.ok(glasses && gloves && paper);
+                const box = {
+                    status: "package-shipped",
+                    orderId,
+                    supplier: "Grainger",
+                    packageId: randomUUID(),
+                    carrier: "Test Carrier",
+                    trackingNumber: "BOX-1",
+                    items: [{ orderItemId: glasses.id, quantity: 1 }],
+                };
+                const record = (input: unknown) =>
+                    recordSandboxPackage(admin, input, database);
+                await assert.rejects(
+                    () =>
+                        recordSandboxPackage(
+                            session(ownerId, "customer"),
+                            box,
+                            database,
+                        ),
+                    AccessDenied,
+                );
+                await assert.rejects(() => record(box), SandboxOrderConflict);
+                await recordSandboxFulfillment(
+                    admin,
+                    {
+                        status: "acknowledged",
+                        eventId: randomUUID(),
+                        orderId,
+                        supplier: box.supplier,
+                    },
+                    database,
+                );
+                await assert.rejects(
+                    () =>
+                        record({
+                            ...box,
+                            items: [{ orderItemId: paper.id, quantity: 1 }],
+                        }),
+                    SandboxOrderConflict,
+                );
+                assert.equal((await record(box)).replayed, false);
+                assert.equal((await record(box)).replayed, true);
+                await assert.rejects(
+                    () => record({ ...box, trackingNumber: "OTHER" }),
+                    SandboxOrderConflict,
+                );
+                await assert.rejects(
+                    () =>
+                        record({
+                            ...box,
+                            packageId: randomUUID(),
+                            trackingNumber: "box-1",
+                        }),
+                    SandboxOrderConflict,
+                );
+                await assert.rejects(
+                    () =>
+                        record({
+                            ...box,
+                            packageId: randomUUID(),
+                            trackingNumber: "OVER",
+                            items: [{ orderItemId: glasses.id, quantity: 2 }],
+                        }),
+                    SandboxOrderConflict,
+                );
+                await assert.rejects(
+                    () =>
+                        recordSandboxFulfillment(
+                            admin,
+                            {
+                                status: "shipped",
+                                eventId: randomUUID(),
+                                orderId,
+                                supplier: box.supplier,
+                                carrier: box.carrier,
+                                trackingNumber: "LEGACY",
+                            },
+                            database,
+                        ),
+                    SandboxOrderConflict,
+                );
+
+                const read = () =>
+                    getAccountOrder(
+                        session(otherId, "customer"),
+                        orderId,
+                        database,
+                    );
+                assert.equal(
+                    packageProgress((await read())!.packages, 3),
+                    "Partially shipped",
+                );
+                const second = {
+                    ...box,
+                    packageId: randomUUID(),
+                    trackingNumber: "BOX-2",
+                    items: [
+                        ...box.items,
+                        { orderItemId: gloves.id, quantity: 1 },
+                    ],
+                };
+                await record(second);
+                assert.equal(
+                    packageProgress((await read())!.packages, 3),
+                    "Shipped",
+                );
+                const deliver = {
+                    status: "package-delivered",
+                    orderId,
+                    supplier: box.supplier,
+                    packageId: box.packageId,
+                };
+                assert.equal((await record(deliver)).replayed, false);
+                assert.equal((await record(deliver)).replayed, true);
+                assert.equal(
+                    packageProgress((await read())!.packages, 3),
+                    "Partially delivered",
+                );
+                assert.equal((await record(box)).status, "delivered");
+                await record({ ...deliver, packageId: second.packageId });
+                const detail = (await read())!;
+                assert.equal(packageProgress(detail.packages, 3), "Delivered");
+                assert.deepEqual(
+                    detail.packages
+                        .map(({ tracking_number }) => tracking_number)
+                        .sort(),
+                    ["BOX-1", "BOX-2"],
+                );
+                assert.equal(
+                    await getAccountOrder(admin, orderId, database),
+                    null,
                 );
             },
         );

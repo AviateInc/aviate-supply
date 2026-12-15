@@ -3,6 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/session";
 import { getAccountOrder, orderStatusLabels } from "@/lib/account-orders";
 import { money } from "@/lib/products";
+import { packageProgress } from "@/lib/sandbox-packages";
+import SandboxPackageDetails from "../../../sandbox-package-details";
 import { orderDate, ordersPath } from "../order-display";
 import Reorder from "./reorder";
 
@@ -84,21 +86,55 @@ export default async function Order({
                 <h2>Simulated fulfillment</h2>
                 {order.shipments.length ? (
                     <dl>
-                        {order.shipments.map((shipment) => (
-                            <div key={shipment.supplier}>
-                                <dt>{shipment.supplier}</dt>
-                                <dd>
-                                    {shipmentLabels[shipment.status]}
-                                    {shipment.tracking_number && (
-                                        <>
-                                            {" "}
-                                            · {shipment.carrier}{" "}
-                                            {shipment.tracking_number}
-                                        </>
-                                    )}
-                                </dd>
-                            </div>
-                        ))}
+                        {order.shipments.map((shipment) => {
+                            const packages = order.packages.filter(
+                                ({ supplier }) =>
+                                    supplier === shipment.supplier,
+                            );
+                            const ordered = order.lines.reduce(
+                                (sum, line) =>
+                                    sum +
+                                    (line.supplier === shipment.supplier
+                                        ? line.quantity
+                                        : 0),
+                                0,
+                            );
+                            return (
+                                <div key={shipment.supplier}>
+                                    <dt>{shipment.supplier}</dt>
+                                    <dd>
+                                        <p>
+                                            {packages.length
+                                                ? packageProgress(
+                                                      packages,
+                                                      ordered,
+                                                  )
+                                                : shipmentLabels[
+                                                      shipment.status
+                                                  ]}
+                                            {!packages.length &&
+                                                shipment.tracking_number && (
+                                                    <>
+                                                        {" "}
+                                                        · {
+                                                            shipment.carrier
+                                                        }{" "}
+                                                        {
+                                                            shipment.tracking_number
+                                                        }
+                                                    </>
+                                                )}
+                                        </p>
+                                        {packages.map((parcel) => (
+                                            <SandboxPackageDetails
+                                                key={parcel.id}
+                                                parcel={parcel}
+                                            />
+                                        ))}
+                                    </dd>
+                                </div>
+                            );
+                        })}
                     </dl>
                 ) : (
                     <p>Fulfillment updates will appear here.</p>

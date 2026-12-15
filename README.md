@@ -66,16 +66,18 @@ A successful request creates a sandbox order, shipping and line snapshots, and o
 
 Open **Sandbox orders** in the staff workspace at `/admin/sandbox-orders`. Search by order ID, SKU, product name or supplier. Open an order to see its saved lines, each supplier's current status and event history, and the available simulated updates. Use synthetic rejection reasons and tracking details.
 
+After acknowledging a supplier, use **Record package** to enter a carrier, tracking number and quantities from the unshipped lines. Mark delivered packages individually. The purchaser can follow each package from **Your Orders**. Migration `017` adds the package and allocation tables.
+
 Use the same platform-admin session to send JSON via `POST /api/admin/sandbox-orders/fulfillment`. Start with the `orderId` from the order receipt and choose one of its queued suppliers. Send `orderId`, `supplier` (`Grainger` or `Staples`), a new UUID `eventId`, and the next `status`. Each supplier advances independently.
 
-| Current supplier status | Next status    | Additional fields                                                                           |
-| ----------------------- | -------------- | ------------------------------------------------------------------------------------------- |
-| `queued`                | `acknowledged` | None                                                                                        |
-| `queued`                | `rejected`     | `reason`                                                                                    |
-| `acknowledged`          | `shipped`      | `carrier` and `trackingNumber`. Use synthetic values such as `Demo Carrier` and `DEMO-001`. |
-| `shipped`               | `delivered`    | None. The delivery event inherits the shipping event's tracking details.                    |
+| Current supplier status | Next status    | Additional fields                                                        |
+| ----------------------- | -------------- | ------------------------------------------------------------------------ |
+| `queued`                | `acknowledged` | None                                                                     |
+| `queued`                | `rejected`     | `reason`                                                                 |
+| `acknowledged`          | `shipped`      | `carrier` and `trackingNumber` for the existing whole-shipment API.      |
+| `shipped`               | `delivered`    | None. The delivery event inherits the shipping event's tracking details. |
 
-Each supplier job supports one simulated shipment. New events return HTTP 201. Retrying an event with the same ID and details returns HTTP 200 and the original event, with `currentStatus` showing the supplier's latest status. Reusing an ID with changed details or skipping a required step returns HTTP 409. Events are recorded in PostgreSQL for the sandbox only.
+The same endpoint accepts `package-shipped` with `orderId`, `supplier`, a new UUID `packageId`, carrier, tracking number and `items` containing `orderItemId` and `quantity`. Send `package-delivered` with `orderId`, `supplier` and the existing `packageId` to record delivery. New events and package updates return HTTP 201, and identical retries return HTTP 200. The legacy event response includes `currentStatus` for the whole-shipment flow. A request that reuses an identifier with changed details, exceeds unshipped quantities or skips a required step returns HTTP 409.
 
 ## Procurement development
 

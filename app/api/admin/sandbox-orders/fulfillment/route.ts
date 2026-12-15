@@ -3,6 +3,7 @@ import { AccessDenied, requirePermission } from "@/lib/auth/permissions";
 import { currentAccount } from "@/lib/auth/session";
 import { readBody, sameOrigin } from "@/lib/http";
 import { punchoutSession } from "@/lib/punchout";
+import { recordSandboxPackage } from "@/lib/sandbox-packages";
 import {
     recordSandboxFulfillment,
     SandboxFulfillmentNotFound,
@@ -46,12 +47,19 @@ export async function POST(request: Request) {
         let input: unknown;
 
         try {
-            input = JSON.parse(await readBody(request, 4000));
+            input = JSON.parse(await readBody(request, 16000));
         } catch {
             return failure("Invalid or oversized fulfillment request.", 400);
         }
 
-        const result = await recordSandboxFulfillment(session, input);
+        const status =
+            input && typeof input === "object" && "status" in input
+                ? input.status
+                : null;
+        const result =
+            status === "package-shipped" || status === "package-delivered"
+                ? await recordSandboxPackage(session, input)
+                : await recordSandboxFulfillment(session, input);
         return Response.json(
             { ...result, sandbox: true },
             { status: result.replayed ? 200 : 201, headers },
