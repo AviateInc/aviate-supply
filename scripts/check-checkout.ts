@@ -523,7 +523,7 @@ async function main() {
                 await database.query(
                     `WITH added AS (
                         INSERT INTO orders(idempotency_key,status,subtotal_cents,is_sandbox,created_at)
-                        SELECT 'history-fixture-' || n,'accepted',100,true,now()-n*interval '1 day' FROM generate_series(1,25) n
+                        SELECT 'history-fixture-' || n,'accepted',100,true,timestamptz '2025-01-01 00:00:00Z'-n*interval '1 day' FROM generate_series(1,25) n
                         RETURNING id
                     ) INSERT INTO sandbox_order_details(order_id,user_id,request_id,request_hash,shipping_snapshot)
                     SELECT id,$1,id,'history-fixture','{}' FROM added`,
@@ -616,8 +616,122 @@ async function main() {
                         await (await outsider("/account/orders")).text()
                     ).includes(detailPath),
                 );
+
+                const { rows: boundaries } = await database.query<{
+                    id: string;
+                    idempotency_key: string;
+                }>(
+                    `INSERT INTO orders (idempotency_key,status,subtotal_cents,is_sandbox,created_at)
+                     VALUES ('filter-before','cancelled',100,true,'2026-03-08 07:59:59.999999+00'),
+                            ('filter-start','cancelled',100,true,'2026-03-08 08:00:00+00'),
+                            ('filter-last','accepted',100,true,'2026-03-09 06:59:59.999999+00'),
+                            ('filter-next','cancelled',100,true,'2026-03-09 07:00:00+00'),
+                            ('filter-foreign','cancelled',100,true,'2026-03-08 17:00:00+00')
+                     RETURNING id,idempotency_key`,
+                );
+                await database.query(
+                    `INSERT INTO sandbox_order_details (order_id,user_id,request_id,request_hash,shipping_snapshot)
+                     SELECT id,CASE WHEN idempotency_key='filter-foreign' THEN $2::uuid ELSE $1::uuid END,id,'filter-fixture','{}'
+                     FROM orders WHERE starts_with(idempotency_key,'filter-')`,
+                    [buyer.id, other.id],
+                );
+                await database.query(
+                    `INSERT INTO order_items (order_id,supplier,sku_snapshot,description_snapshot,uom_snapshot,quantity,unit_price_cents)
+                     SELECT id,'Grainger','FILTER-001','Order filter fixture','EA',1,100 FROM orders
+                     WHERE starts_with(idempotency_key,'filter-') OR starts_with(idempotency_key,'history-fixture-')`,
+                );
+                const orderLinks = (html: string) =>
+                    [
+                        ...html.matchAll(
+                            /href="\/account\/orders\/([a-f0-9-]{36})"/g,
+                        ),
+                    ].map(([, id]) => id);
+                const boundaryId = (name: string) =>
+                    boundaries.find(
+                        ({ idempotency_key }) =>
+                            idempotency_key === `filter-${name}`,
+                    )?.id;
+                const day = "from=2026-03-08&to=2026-03-08";
+                assert.deepEqual(
+                    orderLinks(
+                        await (
+                            await send(`/account/orders?q=FILTER-001&${day}`)
+                        ).text(),
+                    ),
+                    [boundaryId("last"), boundaryId("start")],
+                );
+                assert.deepEqual(
+                    orderLinks(
+                        await (
+                            await send(
+                                `/account/orders?q=FILTER-001&status=cancelled&${day}`,
+                            )
+                        ).text(),
+                    ),
+                    [boundaryId("start")],
+                );
+                assert.deepEqual(
+                    orderLinks(
+                        await (
+                            await send(
+                                "/account/orders?status=cancelled&to=2026-03-08",
+                            )
+                        ).text(),
+                    ),
+                    [boundaryId("start"), boundaryId("before")],
+                );
+                assert.deepEqual(
+                    orderLinks(
+                        await (
+                            await send(
+                                "/account/orders?status=cancelled&from=2026-03-08",
+                            )
+                        ).text(),
+                    ),
+                    [boundaryId("next"), boundaryId("start")],
+                );
+                const filterPage = await (
+                    await send(
+                        "/account/orders?q=FILTER-001&status=accepted&from=2000-01-01&to=2099-12-31",
+                    )
+                ).text();
+                assert.equal(orderLinks(filterPage).length, 25);
+                const next = filterPage.match(
+                    /href="([^"]+)"[^>]*>Next<\/a>/,
+                )?.[1];
+                assert.ok(next);
+                const nextUrl = new URL(next.replaceAll("&amp;", "&"), origin);
+                assert.deepEqual(Object.fromEntries(nextUrl.searchParams), {
+                    page: "2",
+                    q: "FILTER-001",
+                    status: "accepted",
+                    from: "2000-01-01",
+                    to: "2099-12-31",
+                });
+                assert.equal(
+                    orderLinks(
+                        await (
+                            await send(nextUrl.pathname + nextUrl.search)
+                        ).text(),
+                    ).length,
+                    1,
+                );
+                for (const [filter, reason] of [
+                    ["from=2026-02-30", "Enter valid start and end dates."],
+                    [
+                        "from=2026-03-09&to=2026-03-08",
+                        "The start date must be on or before the end date.",
+                    ],
+                    ["status=invalid", "Select a valid order status."],
+                ]) {
+                    const invalid = await (
+                        await send(`/account/orders?${filter}`)
+                    ).text();
+                    assert.ok(invalid.includes(reason));
+                    assert.deepEqual(orderLinks(invalid), []);
+                }
                 console.log(
-                    "PASS customer order history, search, pagination, shipment updates and ownership boundaries",
+                    "PASS customer order history, search, Pacific date and status filters, pagination, shipment updates and ownership boundaries",
                 );
             },
         );

@@ -3,11 +3,25 @@ import type { AccountSession, AuthDatabase } from "./auth/session";
 import { db } from "./db";
 import type { SandboxFulfillmentStatus } from "./sandbox-fulfillment";
 
+export const orderTimeZone = "America/Los_Angeles";
+export const orderStatusLabels = {
+    pending_approval: "Pending approval",
+    accepted: "Accepted",
+    fulfillment_pending: "Placed",
+    cancelled: "Cancelled",
+} as const;
+
+type OrderStatus = keyof typeof orderStatusLabels;
+export type AccountOrdersQuery = Partial<
+    Record<"q" | "status" | "from" | "to" | "page", string | string[]>
+>;
+const validDate = z.iso.date().refine((date) => !date.startsWith("0000"));
+
 type OrderSummary = {
     id: string;
     created_at: Date;
     subtotal_cents: string;
-    status: string;
+    status: OrderStatus;
 };
 type OrderDetail = OrderSummary & {
     lines: {
@@ -34,31 +48,65 @@ const ownedOrders = `FROM sandbox_order_details d
 
 export async function listAccountOrders(
     session: AccountSession,
-    search: string,
-    requestedPage: number,
+    input: AccountOrdersQuery,
     database: Pick<AuthDatabase, "query"> = db(),
 ) {
     const pageSize = 25;
+    const requestedPage =
+        typeof input.page === "string" ? Number(input.page) : 1;
     const page =
         Number.isSafeInteger(requestedPage) && requestedPage > 0
             ? Math.min(requestedPage, 10_000)
             : 1;
-    const query = search.replaceAll("\0", "").trim().slice(0, 100);
+    const query =
+        typeof input.q === "string"
+            ? input.q.replaceAll("\0", "").trim().slice(0, 100)
+            : "";
+    const status =
+        typeof input.status === "string" &&
+        Object.hasOwn(orderStatusLabels, input.status)
+            ? input.status
+            : "";
+    const from = validDate.safeParse(input.from).data ?? "";
+    const to = validDate.safeParse(input.to).data ?? "";
+    const filters = { query, status, from, to };
+    const error =
+        (input.from && !from) || (input.to && !to)
+            ? "Enter valid start and end dates."
+            : from && to && from > to
+              ? "The start date must be on or before the end date."
+              : input.status && !status
+                ? "Select a valid order status."
+                : null;
+    if (error) return { orders: [], filters, page, hasNext: false, error };
+
     const { rows } = await database.query<OrderSummary>(
         `SELECT o.id,o.created_at,o.subtotal_cents,o.status ${ownedOrders}
+         AND ($5::text IS NULL OR o.status=$5)
+         AND ($6::date IS NULL OR o.created_at >= ($6::date::timestamp AT TIME ZONE '${orderTimeZone}'))
+         AND ($7::date IS NULL OR o.created_at < (($7::date + 1)::timestamp AT TIME ZONE '${orderTimeZone}'))
          AND ($2='' OR starts_with(o.id::text,lower($2)) OR EXISTS (
              SELECT 1 FROM order_items i WHERE i.order_id=o.id AND (
                  strpos(lower(i.sku_snapshot),lower($2))>0 OR strpos(lower(i.description_snapshot),lower($2))>0 OR
                  strpos(lower(i.supplier),lower($2))>0
              )
          )) ORDER BY o.created_at DESC,o.id DESC LIMIT $3 OFFSET $4`,
-        [session.user.id, query, pageSize + 1, (page - 1) * pageSize],
+        [
+            session.user.id,
+            query,
+            pageSize + 1,
+            (page - 1) * pageSize,
+            status || null,
+            from || null,
+            to || null,
+        ],
     );
     return {
         orders: rows.slice(0, pageSize),
-        query,
+        filters,
         page,
         hasNext: page < 10_000 && rows.length > pageSize,
+        error,
     };
 }
 

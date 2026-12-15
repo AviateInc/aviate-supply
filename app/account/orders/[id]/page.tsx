@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/session";
-import { getAccountOrder } from "@/lib/account-orders";
+import { getAccountOrder, orderStatusLabels } from "@/lib/account-orders";
 import { money } from "@/lib/products";
-import { orderDate, ordersPath, orderStatusLabels } from "../order-display";
+import { orderDate, ordersPath } from "../order-display";
 
 export const metadata = { title: "Order details | Aviate Supply" };
 export const dynamic = "force-dynamic";

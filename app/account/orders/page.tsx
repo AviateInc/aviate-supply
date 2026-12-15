@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/session";
-import { listAccountOrders } from "@/lib/account-orders";
+import {
+    listAccountOrders,
+    orderStatusLabels,
+    type AccountOrdersQuery,
+} from "@/lib/account-orders";
 import { money } from "@/lib/products";
-import { orderDate, ordersPath, orderStatusLabels } from "./order-display";
+import { orderDate, ordersPath } from "./order-display";
 
 export const metadata = { title: "Your orders | Aviate Supply" };
 export const dynamic = "force-dynamic";
@@ -11,20 +15,26 @@ export const dynamic = "force-dynamic";
 export default async function Orders({
     searchParams,
 }: {
-    searchParams: Promise<{ q?: string | string[]; page?: string | string[] }>;
+    searchParams: Promise<AccountOrdersQuery>;
 }) {
     const session = await currentAccount();
     if (!session)
         redirect(`/sign-in?returnTo=${encodeURIComponent(ordersPath)}`);
-    const params = await searchParams;
-    const { orders, query, page, hasNext } = await listAccountOrders(
+    const { orders, filters, page, hasNext, error } = await listAccountOrders(
         session,
-        typeof params.q === "string" ? params.q : "",
-        typeof params.page === "string" ? Number(params.page) : 1,
+        await searchParams,
     );
+    const { query, status, from, to } = filters;
+    const filtered = Boolean(query || status || from || to);
     const link = (number: number) => ({
         pathname: ordersPath,
-        query: { ...(query ? { q: query } : {}), page: number },
+        query: {
+            page: number,
+            ...(query ? { q: query } : {}),
+            ...(status ? { status } : {}),
+            ...(from ? { from } : {}),
+            ...(to ? { to } : {}),
+        },
     });
 
     return (
@@ -38,6 +48,7 @@ export default async function Orders({
                 </p>
             </section>
             <form
+                key={JSON.stringify(filters)}
                 className="organization-form"
                 action={ordersPath}
                 role="search"
@@ -51,12 +62,39 @@ export default async function Orders({
                         maxLength={100}
                     />
                 </label>
+                <label>
+                    Order status
+                    <select name="status" defaultValue={status}>
+                        <option value="">All statuses</option>
+                        {Object.entries(orderStatusLabels).map(
+                            ([value, label]) => (
+                                <option key={value} value={value}>
+                                    {label}
+                                </option>
+                            ),
+                        )}
+                    </select>
+                </label>
+                <label>
+                    Placed from (PT)
+                    <input type="date" name="from" defaultValue={from} />
+                </label>
+                <label>
+                    Placed through (PT)
+                    <input type="date" name="to" defaultValue={to} />
+                </label>
                 <button type="submit" className="button navy">
                     Search orders
                 </button>
-                {query && <Link href={ordersPath}>Clear search</Link>}
+                {(filtered || error) && (
+                    <Link href={ordersPath}>Clear filters</Link>
+                )}
             </form>
-            {orders.length ? (
+            {error ? (
+                <p className="error" role="alert">
+                    {error}
+                </p>
+            ) : orders.length ? (
                 <div className="workspace-table">
                     <table aria-label="Your sandbox orders">
                         <thead>
@@ -96,12 +134,12 @@ export default async function Orders({
                 </div>
             ) : (
                 <p>
-                    {query || page > 1
+                    {filtered || page > 1
                         ? "No orders match this page."
                         : "You haven’t placed any sandbox orders yet."}
                 </p>
             )}
-            {(page > 1 || hasNext) && (
+            {!error && (page > 1 || hasNext) && (
                 <nav className="account-actions" aria-label="Order pages">
                     {page > 1 && (
                         <Link

@@ -178,3 +178,5 @@ The billing follow-up verified the saved billing default and same-as-shipping ch
 `npm run test:checkout` verifies that a confirmed sandbox order appears in the purchaser's history and remains accessible after their buyer membership ends. The check covers search, pagination, saved line prices and simulated shipment updates. A different buyer from the order's organization receives a not-found result for the detail URL. The detail response contains buyer-facing status and tracking fields. Staff-only reasons and address snapshots are kept out of the customer view.
 
 Mobile Chromium verified the path from Your Account through order search to the detail and tracking information.
+
+The filter follow-up verified inclusive Pacific Time dates across the spring daylight-saving transition, one-sided ranges, status and search combinations, and pagination with all filters carried forward. Invalid filters displayed an error without returning order results. Mobile Chromium verified applying and clearing the filters.
