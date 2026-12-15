@@ -503,6 +503,122 @@ async function main() {
                 console.log(
                     "PASS live review uses contract prices and creates no live order",
                 );
+
+                const {
+                    rows: [savedOrder],
+                } = await database.query<{ id: string }>(
+                    "SELECT id FROM orders",
+                );
+                const detailPath = `/account/orders/${savedOrder.id}`;
+                const outsider = client(origin, other.cookie);
+                await database.query(
+                    "INSERT INTO organization_memberships(user_id,organization_id,role) VALUES ($1,$2,'buyer')",
+                    [other.id, organizationId],
+                );
+                await database.query(
+                    "DELETE FROM organization_memberships WHERE user_id=$1 AND organization_id=$2",
+                    [buyer.id, organizationId],
+                );
+                const legacyId = randomUUID();
+                await database.query(
+                    `WITH added AS (
+                        INSERT INTO orders(idempotency_key,status,subtotal_cents,is_sandbox,created_at)
+                        SELECT 'history-fixture-' || n,'accepted',100,true,now()-n*interval '1 day' FROM generate_series(1,25) n
+                        RETURNING id
+                    ) INSERT INTO sandbox_order_details(order_id,user_id,request_id,request_hash,shipping_snapshot)
+                    SELECT id,$1,id,'history-fixture','{}' FROM added`,
+                    [buyer.id],
+                );
+                await database.query(
+                    "INSERT INTO orders(id,idempotency_key,status,subtotal_cents) VALUES ($1,'history-legacy','accepted',100)",
+                    [legacyId],
+                );
+                await database.query(
+                    "INSERT INTO sandbox_order_details(order_id,user_id,request_id,request_hash,shipping_snapshot) VALUES ($1,$2,$1,'legacy','{}')",
+                    [legacyId, buyer.id],
+                );
+                await database.query(
+                    `INSERT INTO sandbox_fulfillment_events(order_id,supplier,event_id,request_hash,actor_id,status,reason,carrier,tracking_number)
+                     VALUES ($1,'Grainger',gen_random_uuid(),'test',$2,'acknowledged',NULL,NULL,NULL),
+                            ($1,'Grainger',gen_random_uuid(),'test',$2,'shipped',NULL,'Test Carrier','TEST-TRACK-42'),
+                            ($1,'Staples',gen_random_uuid(),'test',$2,'rejected','STAFF-ONLY-REASON',NULL,NULL)`,
+                    [savedOrder.id, other.id],
+                );
+
+                const list = await send("/account/orders");
+                assert.equal(list.status, 200);
+                const listHtml = await list.text();
+                assert.equal(
+                    listHtml.match(/href="\/account\/orders\/[a-f0-9-]{36}"/g)
+                        ?.length,
+                    25,
+                );
+                assert.ok(
+                    listHtml.includes(detailPath) &&
+                        !listHtml.includes(legacyId),
+                );
+                assert.match(
+                    await (await send("/account/orders?page=2")).text(),
+                    /Page <!-- -->2/,
+                );
+                const search = await (
+                    await send("/account/orders?q=copy+paper")
+                ).text();
+                assert.equal(
+                    search.match(/href="\/account\/orders\/[a-f0-9-]{36}"/g)
+                        ?.length,
+                    1,
+                );
+                assert.ok(search.includes(detailPath));
+
+                const detail = await send(detailPath);
+                assert.equal(detail.status, 200);
+                const detailHtml = await detail.text();
+                for (const text of [
+                    "Multipurpose copy paper",
+                    "Shipped",
+                    "Test Carrier",
+                    "TEST-TRACK-42",
+                    "Rejected by supplier",
+                ])
+                    assert.ok(detailHtml.includes(text));
+                for (const text of [
+                    "STAFF-ONLY-REASON",
+                    "200 Test Street",
+                    "400 Billing Street",
+                    "checkout-other",
+                ])
+                    assert.ok(!detailHtml.includes(text));
+
+                const publicRequest = await fetch(origin + detailPath, {
+                    redirect: "manual",
+                    signal: AbortSignal.timeout(10_000),
+                });
+                assert.match(
+                    publicRequest.headers.get("location") ??
+                        (await publicRequest.text()),
+                    /\/sign-in\?returnTo=%2Faccount%2Forders/,
+                );
+                for (const denied of [
+                    await outsider(detailPath),
+                    await send(`/account/orders/${legacyId}`),
+                    await send("/account/orders/bad-id"),
+                ]) {
+                    const html = await denied.text();
+                    assert.ok(
+                        denied.status === 404 ||
+                            html.includes("NEXT_HTTP_ERROR_FALLBACK;404"),
+                    );
+                    assert.ok(!html.includes("TEST-TRACK-42"));
+                }
+                assert.ok(
+                    !(
+                        await (await outsider("/account/orders")).text()
+                    ).includes(detailPath),
+                );
+                console.log(
+                    "PASS customer order history, search, pagination, shipment updates and ownership boundaries",
+                );
             },
         );
     });

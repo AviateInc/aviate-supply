@@ -90,6 +90,10 @@ The live catalog and account cart use buyer-scoped product price overrides, with
 
 Signed-in buyers can select saved shipping and billing addresses and review their organization, items and server-priced subtotal. Sandbox confirmation revalidates the reviewed cart and both addresses, snapshots them, and records one order per review, with the saved cart cleared atomically. This advances PAY-02, PAY-05, PAY-06 and PAY-08. Postal validation, freight, tax, payment and live order acceptance remain open. [Checkout review](checkout-review.md)
 
+## Customer order history checkpoint
+
+Customers can reopen a sandbox order from their checkout receipt or the Your Orders page. The list supports search and pagination, and order details show saved line prices and the latest simulated fulfillment status and tracking for each supplier. Access follows the original purchaser account. This advances CUST-01, CUST-02 and CUST-03. Date and status filters, reordering, split packages and live supplier tracking remain open.
+
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
 ### Aviate customer and staff identity

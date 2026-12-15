@@ -99,6 +99,7 @@ export const authReturnPaths = [
     "/admin/platform-status",
     "/invite",
     "/account/addresses",
+    "/account/orders",
     "/checkout",
 ] as const;
 

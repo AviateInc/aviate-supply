@@ -218,6 +218,13 @@ export default function CheckoutReview({
                     <p>Order {receipt.orderId}</p>
                     <p>Subtotal {money(receipt.subtotalCents)}</p>
                     <p>Your order is saved for simulated fulfillment.</p>
+                    <Link
+                        className="button navy"
+                        href={`/account/orders/${receipt.orderId}`}
+                        prefetch={false}
+                    >
+                        View order
+                    </Link>
                 </section>
             ) : pending ? (
                 <section className="account-card">

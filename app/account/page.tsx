@@ -6,6 +6,7 @@ import {
     Building2,
     LogOut,
     MapPin,
+    Package,
 } from "lucide-react";
 import AccountFrame from "../account-frame";
 import { currentAccount } from "@/lib/auth/session";
@@ -53,6 +54,17 @@ export default async function Account() {
             </section>
 
             <div className="account-grid">
+                <section className="account-card">
+                    <Package size={25} />
+                    <h2>Your orders</h2>
+                    <p>
+                        Review sandbox order details and simulated fulfillment
+                        updates.
+                    </p>
+                    <Link className="button navy" href="/account/orders">
+                        View orders
+                    </Link>
+                </section>
                 <section className="account-card">
                     <MapPin size={25} />
                     <h2>Your addresses</h2>

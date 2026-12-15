@@ -172,3 +172,9 @@ All 72 cases passed at eight-way concurrency with a p95 of 115 ms. Each case che
 Chromium opened checkout from the storefront, reviewed the saved shipping address and server prices, then recovered the same confirmed receipt after a reload with an unresolved confirmation token.
 
 The billing follow-up verified the saved billing default and same-as-shipping choice in Chromium. The checkout integration check rejected a billing address owned by another account and required a new review after a billing edit. Six concurrent confirmations still produced one sandbox order, with distinct shipping and billing snapshots. The live review returned the selected billing address and the organization's contract price.
+
+## Customer order history — 2026-12-15
+
+`npm run test:checkout` verifies that a confirmed sandbox order appears in the purchaser's history and remains accessible after their buyer membership ends. The check covers search, pagination, saved line prices and simulated shipment updates. A different buyer from the order's organization receives a not-found result for the detail URL. The detail response contains buyer-facing status and tracking fields. Staff-only reasons and address snapshots are kept out of the customer view.
+
+Mobile Chromium verified the path from Your Account through order search to the detail and tracking information.

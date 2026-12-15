@@ -7,3 +7,5 @@ Enable `SANDBOX_ORDERS_ENABLED=true` with `CATALOG_MODE=demo` to confirm sandbox
 The browser keeps an unresolved confirmation token in session storage so a reload can retry a lost response without creating another order. Review again when the cart, address, buyer membership or price changes. Sandbox workspace access still uses its staff permissions. Live checkout provides an address and price review. Guest demo checkout and punchout retain their existing flows.
 
 With Docker running, run `npm run build` followed by `npm run test:checkout`. The verification creates synthetic buyers, organizations, addresses and carts in a disposable PostgreSQL database and exercises the checkout routes with the production storefront build.
+
+The sandbox receipt links to the purchaser's order details. The buyer can find the same order later under **Your account → Your orders**, including saved line prices and simulated supplier updates.
