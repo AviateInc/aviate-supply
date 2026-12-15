@@ -1,0 +1,434 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { decryptAuth, encryptAuth } from "../lib/auth/crypto";
+import { createAccountSession, type AuthDatabase } from "../lib/auth/session";
+import { sessionCookie, type AuthSettings } from "../lib/auth/settings";
+import { priceCart } from "../lib/cart";
+import { demoProductsById } from "../lib/demo-catalog";
+import { checkoutPriceHash, sealSandboxReview } from "../lib/sandbox-orders";
+import {
+    migrateBenchmarkDatabase,
+    withBenchmarkApp,
+    withBenchmarkDatabase,
+} from "./lib/benchmark";
+
+const issuer = "http://127.0.0.1:1/realms/checkout-fixture";
+const secret = randomBytes(32).toString("base64url");
+const clientSecret = randomBytes(24).toString("base64url");
+const organizationId = randomUUID();
+const addressId = randomUUID();
+const otherAddressId = randomUUID();
+const items = [
+    { id: "copy-paper", quantity: 1 },
+    { id: "safety-glasses", quantity: 1 },
+];
+const subtotalCents = 6144;
+const address = {
+    label: "Shipping",
+    recipient: "Checkout Fixture",
+    company: "",
+    line1: "100 Test Street",
+    line2: "",
+    city: "Sacramento",
+    region: "CA",
+    postalCode: "95814",
+    country: "US",
+    phone: "",
+    instructions: "Use receiving door.",
+    defaultShipping: true,
+    defaultBilling: false,
+};
+const runtime = {
+    AUTH_ENABLED: "true",
+    AUTH_SECRET: secret,
+    KEYCLOAK_ISSUER: issuer,
+    KEYCLOAK_CLIENT_ID: "checkout-fixture",
+    KEYCLOAK_CLIENT_SECRET: clientSecret,
+    KEYCLOAK_ALLOW_HTTP: "true",
+    KEYCLOAK_INTERNAL_ORIGIN: "",
+    SANDBOX_ORDERS_ENABLED: "true",
+};
+
+function client(origin: string, cookie?: string) {
+    return (path: string, body?: unknown, requestOrigin = origin) =>
+        fetch(origin + path, {
+            method: body === undefined ? "GET" : "POST",
+            headers: {
+                ...(cookie ? { cookie } : {}),
+                ...(body === undefined
+                    ? {}
+                    : {
+                          origin: requestOrigin,
+                          "content-type": "application/json",
+                      }),
+            },
+            body: body === undefined ? undefined : JSON.stringify(body),
+            signal: AbortSignal.timeout(10_000),
+        });
+}
+
+async function account(
+    database: AuthDatabase,
+    settings: AuthSettings,
+    subject: string,
+) {
+    const token = await createAccountSession(
+        settings,
+        {
+            issuer,
+            subject,
+            name: subject,
+            email: `${subject}@example.test`,
+            emailVerified: true,
+            roles: ["customer"],
+            sid: subject,
+            tokenExpiresAt: new Date(Date.now() + 900_000),
+        },
+        {
+            access_token: "fixture-access-token",
+            token_type: "bearer",
+            expires_in: 900,
+        },
+        undefined,
+        database,
+    );
+    const {
+        rows: [user],
+    } = await database.query<{ id: string }>(
+        "SELECT id FROM app_users WHERE issuer=$1 AND subject=$2",
+        [issuer, subject],
+    );
+    return { id: user.id, cookie: `${sessionCookie}=${token}` };
+}
+
+async function json(response: Response, status: number) {
+    assert.equal(response.status, status, await response.clone().text());
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return response.json();
+}
+
+async function main() {
+    await withBenchmarkDatabase("checkout", async (database, databaseUrl) => {
+        await migrateBenchmarkDatabase(database);
+        await database.query(
+            "INSERT INTO organizations(id,name,kind) VALUES ($1,'Checkout fixture organization','buyer')",
+            [organizationId],
+        );
+        const settings = {
+            origin: "http://127.0.0.1",
+            issuer,
+            clientId: runtime.KEYCLOAK_CLIENT_ID,
+            clientSecret,
+            secret,
+            allowHttp: true,
+        };
+        const buyer = await account(database, settings, "checkout-buyer");
+        const other = await account(database, settings, "checkout-other");
+        const addMembership = () =>
+            database.query(
+                "INSERT INTO organization_memberships(user_id,organization_id,role) VALUES ($1,$2,'buyer')",
+                [buyer.id, organizationId],
+            );
+        await addMembership();
+
+        await withBenchmarkApp(
+            databaseUrl,
+            { ...runtime, CATALOG_MODE: "demo" },
+            async (origin) => {
+                const send = client(origin, buyer.cookie);
+                const outsider = client(origin, other.cookie);
+                const guest = client(origin);
+                const checkoutPath = `/checkout?organization=${organizationId}`;
+                const reviewPath = `/api/checkout/review?organization=${organizationId}`;
+                const confirmPath = "/api/checkout/confirm";
+                const setCart = (revision: number, lines = items) =>
+                    send("/api/cart", {
+                        action: "replace",
+                        ownerId: buyer.id,
+                        revision,
+                        catalogMode: "demo",
+                        items: lines,
+                    });
+                const review = (
+                    addressRevision: number,
+                    cartRevision: number,
+                    fields = {},
+                ) =>
+                    send(reviewPath, {
+                        addressId,
+                        addressRevision,
+                        cartRevision,
+                        expectedSubtotalCents: subtotalCents,
+                        ...fields,
+                    });
+                const confirm = (reviewToken: string) =>
+                    send(confirmPath, { reviewToken });
+
+                await json(
+                    await send("/api/account/addresses", {
+                        action: "create",
+                        ownerId: buyer.id,
+                        id: addressId,
+                        address,
+                    }),
+                    200,
+                );
+                await json(
+                    await outsider("/api/account/addresses", {
+                        action: "create",
+                        ownerId: other.id,
+                        id: otherAddressId,
+                        address: {
+                            ...address,
+                            line1: "Private outsider address",
+                        },
+                    }),
+                    200,
+                );
+                assert.equal((await json(await setCart(0), 200)).revision, 1);
+                const page = await send(checkoutPath);
+                assert.equal(page.status, 200);
+                const html = await page.text();
+                assert.ok(
+                    html.includes("Sandbox checkout") &&
+                        html.includes(address.line1),
+                );
+                assert.ok(!html.includes("Private outsider address"));
+                await json(await guest(reviewPath, {}), 401);
+                await json(
+                    await send(reviewPath, {}, "https://unapproved.invalid"),
+                    403,
+                );
+                await json(await send("/api/admin/sandbox-orders", {}), 403);
+                await json(
+                    await review(1, 1, { addressId: otherAddressId }),
+                    409,
+                );
+
+                const first = await json(
+                    await review(1, 1, { expectedSubtotalCents: 100 }),
+                    200,
+                );
+                assert.equal(first.pricesChanged, true);
+                assert.equal(first.subtotalCents, subtotalCents);
+                assert.equal(
+                    first.organization,
+                    "Checkout fixture organization",
+                );
+                assert.equal(first.address.id, addressId);
+                await json(
+                    await outsider(confirmPath, {
+                        reviewToken: first.reviewToken,
+                    }),
+                    403,
+                );
+                await json(
+                    await send("/api/account/addresses", {
+                        action: "update",
+                        ownerId: buyer.id,
+                        id: addressId,
+                        revision: 1,
+                        address: { ...address, line1: "200 Test Street" },
+                    }),
+                    200,
+                );
+                await json(await confirm(first.reviewToken), 409);
+                await json(await review(1, 1), 409);
+
+                const staleCart = await json(await review(2, 1), 200);
+                assert.equal(
+                    (
+                        await json(
+                            await setCart(1, [
+                                { id: "copy-paper", quantity: 2 },
+                            ]),
+                            200,
+                        )
+                    ).revision,
+                    2,
+                );
+                await json(await confirm(staleCart.reviewToken), 409);
+                assert.equal((await json(await setCart(2), 200)).revision, 3);
+                const current = await json(await review(2, 3), 200);
+                const payload = await decryptAuth(
+                    current.reviewToken,
+                    secret,
+                    "sandbox-checkout-review",
+                );
+                const binding = payload.review as Parameters<
+                    typeof sealSandboxReview
+                >[0];
+                const { lines } = priceCart(
+                    items,
+                    demoProductsById(items.map(({ id }) => id)),
+                );
+                const changedLines = lines.map((line, index) => ({
+                    ...line,
+                    unitCents: line.unitCents + (index === 0 ? 1 : -1),
+                }));
+                await json(
+                    await confirm(
+                        await sealSandboxReview(
+                            {
+                                ...binding,
+                                priceHash: checkoutPriceHash(changedLines),
+                            },
+                            secret,
+                        ),
+                    ),
+                    409,
+                );
+                await json(
+                    await confirm(
+                        await sealSandboxReview(
+                            {
+                                ...binding,
+                                items: [{ id: "removed-product", quantity: 1 }],
+                            },
+                            secret,
+                        ),
+                    ),
+                    409,
+                );
+
+                await database.query(
+                    "DELETE FROM organization_memberships WHERE user_id=$1 AND organization_id=$2",
+                    [buyer.id, organizationId],
+                );
+                await json(await confirm(current.reviewToken), 409);
+                await addMembership();
+                const parallelReview = await json(await review(2, 3), 200);
+                await json(
+                    await confirm(
+                        await encryptAuth(
+                            { review: binding },
+                            secret,
+                            "sandbox-checkout-review",
+                            -60,
+                        ),
+                    ),
+                    409,
+                );
+                assert.equal(
+                    (await database.query("SELECT id FROM orders")).rowCount,
+                    0,
+                );
+                const responses = await Promise.all(
+                    Array.from({ length: 6 }, () =>
+                        confirm(current.reviewToken),
+                    ),
+                );
+                assert.deepEqual(
+                    responses.map(({ status }) => status).sort(),
+                    [200, 200, 200, 200, 200, 201],
+                );
+                const receipts = await Promise.all(
+                    responses.map((response) => response.json()),
+                );
+                const orderId = receipts[0].orderId;
+                assert.ok(
+                    receipts.every(
+                        (receipt) =>
+                            receipt.orderId === orderId &&
+                            receipt.subtotalCents === subtotalCents,
+                    ),
+                );
+                assert.equal(
+                    (
+                        await json(
+                            await confirm(
+                                await encryptAuth(
+                                    { review: binding },
+                                    secret,
+                                    "sandbox-checkout-review",
+                                    -60,
+                                ),
+                            ),
+                            200,
+                        )
+                    ).orderId,
+                    orderId,
+                );
+                await json(await confirm(parallelReview.reviewToken), 409);
+                const consumed = await json(await send("/api/cart"), 200);
+                assert.deepEqual(consumed.items, []);
+                assert.equal(consumed.revision, 4);
+                const order = (
+                    await database.query(`SELECT o.id,o.is_sandbox,o.organization_id,d.shipping_snapshot
+                FROM orders o JOIN sandbox_order_details d ON d.order_id=o.id`)
+                ).rows;
+                assert.equal(order.length, 1);
+                assert.equal(order[0].id, orderId);
+                assert.equal(order[0].is_sandbox, true);
+                assert.equal(order[0].organization_id, organizationId);
+                assert.equal(
+                    order[0].shipping_snapshot.line1,
+                    "200 Test Street",
+                );
+                assert.equal(
+                    (
+                        await database.query(
+                            "SELECT 1 FROM sandbox_fulfillment_jobs WHERE order_id=$1",
+                            [orderId],
+                        )
+                    ).rowCount,
+                    2,
+                );
+                console.log(
+                    "PASS owned address review, organization membership, stale cart/address/pricing, unavailable items, and six concurrent confirmations of one sandbox order",
+                );
+            },
+        );
+
+        await database.query(`INSERT INTO products (id,sku,name,supplier,category,unit,uom,price_cents,active)
+            VALUES ('live-checkout-fixture','LIVE-CHECKOUT','Live checkout fixture','Grainger','Office','each','EA',3200,true)`);
+        await database.query(
+            "INSERT INTO organization_product_prices(organization_id,product_id,unit_price_cents) VALUES ($1,'live-checkout-fixture',1900)",
+            [organizationId],
+        );
+        await withBenchmarkApp(
+            databaseUrl,
+            { ...runtime, CATALOG_MODE: "live" },
+            async (origin) => {
+                const send = client(origin, buyer.cookie);
+                await json(
+                    await send("/api/cart", {
+                        action: "replace",
+                        ownerId: buyer.id,
+                        revision: 0,
+                        catalogMode: "live",
+                        items: [{ id: "live-checkout-fixture", quantity: 2 }],
+                    }),
+                    200,
+                );
+                const live = await json(
+                    await send(
+                        `/api/checkout/review?organization=${organizationId}`,
+                        {
+                            addressId,
+                            addressRevision: 2,
+                            cartRevision: 1,
+                            expectedSubtotalCents: 3800,
+                        },
+                    ),
+                    200,
+                );
+                assert.equal(live.subtotalCents, 3800);
+                assert.equal(live.reviewToken, null);
+                await json(await send("/api/checkout/confirm", {}), 404);
+                assert.equal(
+                    (await database.query("SELECT id FROM orders")).rowCount,
+                    1,
+                );
+                console.log(
+                    "PASS live review uses contract prices and creates no live order",
+                );
+            },
+        );
+    });
+}
+
+main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+});

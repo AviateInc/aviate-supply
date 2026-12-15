@@ -23,7 +23,7 @@ export async function waitFor(check: () => Promise<boolean>, label: string) {
 }
 
 export async function withBenchmarkDatabase(
-    workload: "catalog" | "punchout" | "dashboard" | "pricing",
+    workload: "catalog" | "punchout" | "dashboard" | "pricing" | "checkout",
     run: (database: Pool, databaseUrl: string) => Promise<void>,
 ) {
     await access(new URL("server.js", standalone)).catch(() => {

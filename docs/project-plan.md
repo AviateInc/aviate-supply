@@ -86,6 +86,10 @@ The storefront browses two million deterministic demo listings in pages of 24. I
 
 The live catalog and account cart use buyer-scoped product price overrides, with public pricing available from the storefront selector. Cart quotes revalidate the subtotal using current server prices. This advances SHOP-06, ORG-05, and PAY-05. Contract catalog restrictions, approved supplier prices, and live order acceptance remain open. [Organization pricing](organization-pricing.md)
 
+## Checkout review checkpoint
+
+Signed-in buyers can select a saved shipping address and review their organization, items and server-priced subtotal. Sandbox confirmation revalidates the reviewed cart and address and records one order per review, with the saved cart cleared atomically. This advances PAY-02, PAY-05, PAY-06 and PAY-08. Billing selection, freight, tax, payment and live order acceptance remain open. [Checkout review](checkout-review.md)
+
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
 ### Aviate customer and staff identity

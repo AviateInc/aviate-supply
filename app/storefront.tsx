@@ -50,10 +50,12 @@ export default function Storefront({
     catalog,
     filters,
     organizations,
+    sandboxCheckout,
 }: {
     catalog: CatalogPage;
     filters: CatalogFilters;
     organizations: { id: string; name: string }[];
+    sandboxCheckout: boolean;
 }) {
     const { products: visible, mode } = catalog;
     const { q: query, category, supplier, sort, organization } = filters;
@@ -75,6 +77,8 @@ export default function Storefront({
         mergeGuest,
         discardGuest,
     } = useShoppingCart(organization);
+    const addressCheckout =
+        account && !punchout && (mode === "live" || sandboxCheckout);
     const [cartOpen, setCartOpen] = useState(false);
     const [selected, setSelected] = useState<Product | null>(null);
     const [checkout, setCheckout] = useState(false);
@@ -720,7 +724,7 @@ export default function Storefront({
 
                     {organizations.length > 0 && (
                         <label className="results-count">
-                            Pricing for{" "}
+                            {mode === "live" ? "Pricing for" : "Buying for"}{" "}
                             <select
                                 value={organization ?? "public"}
                                 onChange={(event) =>
@@ -729,7 +733,11 @@ export default function Storefront({
                                     })
                                 }
                             >
-                                <option value="public">Public pricing</option>
+                                <option value="public">
+                                    {mode === "live"
+                                        ? "Public pricing"
+                                        : "Personal checkout"}
+                                </option>
                                 {organizations.map(({ id, name }) => (
                                     <option key={id} value={id}>
                                         {name}
@@ -1204,20 +1212,29 @@ export default function Storefront({
                                 subtotal === null
                             }
                             onClick={() =>
-                                punchout || checkout || mode === "live"
-                                    ? submit()
-                                    : setCheckout(true)
+                                addressCheckout
+                                    ? router.push(
+                                          pricingHref(
+                                              "/checkout",
+                                              organization,
+                                          ),
+                                      )
+                                    : punchout || checkout || mode === "live"
+                                      ? submit()
+                                      : setCheckout(true)
                             }
                         >
                             {busy
                                 ? "Processing…"
                                 : punchout
                                   ? "Return cart for approval"
-                                  : checkout
-                                    ? "Complete demo checkout"
-                                    : mode === "demo"
-                                      ? "Continue to demo checkout"
-                                      : "Verify cart pricing"}
+                                  : addressCheckout
+                                    ? "Continue to checkout review"
+                                    : checkout
+                                      ? "Complete demo checkout"
+                                      : mode === "demo"
+                                        ? "Continue to demo checkout"
+                                        : "Verify cart pricing"}
                         </button>
 
                         {checkout && (

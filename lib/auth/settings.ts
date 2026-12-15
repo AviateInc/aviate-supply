@@ -99,6 +99,7 @@ export const authReturnPaths = [
     "/admin/platform-status",
     "/invite",
     "/account/addresses",
+    "/checkout",
 ] as const;
 
 export function safeReturnTo(value: unknown) {

@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { errors } from "jose";
 import { z } from "zod";
+import { decryptAuth, encryptAuth } from "./auth/crypto";
 import { AccessDenied, requirePermission } from "./auth/permissions";
 import type { AccountSession, AuthDatabase } from "./auth/session";
 import { cartSchema, priceCart } from "./cart";
@@ -17,6 +19,44 @@ const orderCommand = z
     })
     .strict();
 
+const checkoutReview = orderCommand.extend({
+    ownerId: z.uuid(),
+    cartRevision: z.number().int().nonnegative(),
+    organizationId: z.uuid().nullable(),
+    priceHash: z.string().regex(/^[a-f0-9]{64}$/),
+});
+const reviewPurpose = "sandbox-checkout-review";
+
+export function checkoutPriceHash(
+    lines: ReturnType<typeof priceCart>["lines"],
+) {
+    return createHash("sha256")
+        .update(
+            JSON.stringify(
+                [...lines]
+                    .sort((a, b) => a.id.localeCompare(b.id, "en"))
+                    .map(({ id, quantity, unitCents }) => [
+                        id,
+                        quantity,
+                        unitCents,
+                    ]),
+            ),
+        )
+        .digest("hex");
+}
+
+export async function sealSandboxReview(
+    review: z.infer<typeof checkoutReview>,
+    secret: string,
+) {
+    return encryptAuth(
+        { review: checkoutReview.parse(review) },
+        secret,
+        reviewPurpose,
+        1800,
+    );
+}
+
 export class SandboxOrderConflict extends Error {}
 
 export function sandboxOrdersEnabled() {
@@ -32,13 +72,58 @@ export async function createSandboxOrder(
     database?: AuthDatabase,
 ) {
     requirePermission(session, "sandbox-orders:create");
+    return persistSandboxOrder(session, orderCommand.parse(input), database);
+}
+
+export async function confirmSandboxCheckout(
+    session: AccountSession,
+    token: string,
+    secret: string,
+    database?: AuthDatabase,
+) {
+    let payload;
+    let expired = false;
+    try {
+        payload = await decryptAuth(token, secret, reviewPurpose);
+    } catch (error) {
+        if (!(error instanceof errors.JWTExpired))
+            throw new SandboxOrderConflict(
+                "This checkout review is invalid. Review your cart again.",
+            );
+        payload = error.payload;
+        expired = true;
+    }
+    const parsed = checkoutReview.safeParse(payload.review);
+    if (!parsed.success)
+        throw new SandboxOrderConflict(
+            "This checkout review is invalid. Review your cart again.",
+        );
+    const review = parsed.data;
+    if (review.ownerId !== session.user.id) throw new AccessDenied();
+    return persistSandboxOrder(session, review, database, {
+        ...review,
+        expired,
+    });
+}
+
+async function persistSandboxOrder(
+    session: AccountSession,
+    input: z.infer<typeof orderCommand>,
+    database?: AuthDatabase,
+    checkout?: {
+        cartRevision: number;
+        organizationId: string | null;
+        priceHash: string;
+        expired: boolean;
+    },
+) {
     const {
         requestId,
         addressId,
         addressRevision,
         expectedSubtotalCents,
         items,
-    } = orderCommand.parse(input);
+    } = input;
     const sortedItems = [...items].sort((a, b) =>
         a.id.localeCompare(b.id, "en"),
     );
@@ -49,6 +134,13 @@ export async function createSandboxOrder(
                 addressRevision,
                 expectedSubtotalCents,
                 sortedItems,
+                ...(checkout
+                    ? [
+                          checkout.cartRevision,
+                          checkout.organizationId,
+                          checkout.priceHash,
+                      ]
+                    : []),
             ]),
         )
         .digest("hex");
@@ -93,6 +185,32 @@ export async function createSandboxOrder(
             };
         }
 
+        if (checkout?.expired)
+            throw new SandboxOrderConflict(
+                "This checkout review expired. Review your cart again.",
+            );
+        if (checkout) {
+            if (checkout.organizationId) {
+                const membership = await client.query(
+                    `SELECT 1 FROM organization_memberships
+                     WHERE user_id=$1 AND organization_id=$2 AND role='buyer' FOR SHARE`,
+                    [session.user.id, checkout.organizationId],
+                );
+                if (!membership.rowCount)
+                    throw new SandboxOrderConflict(
+                        "Your buying organization changed. Review your cart again.",
+                    );
+            }
+            const saved = await client.query<{ revision: number }>(
+                "SELECT revision FROM account_carts WHERE user_id=$1 AND catalog_mode='demo' FOR UPDATE",
+                [session.user.id],
+            );
+            if (saved.rows[0]?.revision !== checkout.cartRevision)
+                throw new SandboxOrderConflict(
+                    "Your saved cart changed. Review it and try again.",
+                );
+        }
+
         const address = await client.query(
             `SELECT recipient,company,line1,line2,city,region,postal_code AS "postalCode",
                     country,phone,instructions FROM account_addresses
@@ -110,15 +228,22 @@ export async function createSandboxOrder(
                 "One or more items are unavailable in the sandbox catalog.",
             );
         const { lines, subtotalCents } = priceCart(sortedItems, products);
-        if (subtotalCents !== expectedSubtotalCents)
+        if (
+            subtotalCents !== expectedSubtotalCents ||
+            (checkout && checkoutPriceHash(lines) !== checkout.priceHash)
+        )
             throw new SandboxOrderConflict(
                 "The subtotal changed. Review the current prices and try again.",
             );
 
         const order = await client.query<{ id: string }>(
-            `INSERT INTO orders(idempotency_key,status,subtotal_cents,is_sandbox)
-             VALUES ($1,'fulfillment_pending',$2,true) RETURNING id`,
-            [`sandbox:${session.user.id}:${requestId}`, subtotalCents],
+            `INSERT INTO orders(idempotency_key,status,subtotal_cents,is_sandbox,organization_id)
+             VALUES ($1,'fulfillment_pending',$2,true,$3) RETURNING id`,
+            [
+                `sandbox:${session.user.id}:${requestId}`,
+                subtotalCents,
+                checkout?.organizationId ?? null,
+            ],
         );
         const orderId = order.rows[0].id;
         await client.query(
@@ -149,6 +274,16 @@ export async function createSandboxOrder(
              SELECT $1, supplier FROM unnest($2::text[]) AS supplier`,
             [orderId, suppliers],
         );
+        if (checkout) {
+            await client.query(
+                "DELETE FROM account_cart_items WHERE user_id=$1 AND catalog_mode='demo'",
+                [session.user.id],
+            );
+            await client.query(
+                "UPDATE account_carts SET revision=revision+1,updated_at=now() WHERE user_id=$1 AND catalog_mode='demo'",
+                [session.user.id],
+            );
+        }
         await client.query("COMMIT");
         return { orderId, subtotalCents, suppliers, replayed: false };
     } catch (error) {

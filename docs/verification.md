@@ -164,3 +164,9 @@ All 240 sandbox-order requests passed at eight-way concurrency. The order detail
 `npm run test:organization-pricing` starts a live-mode storefront with disposable PostgreSQL and Redis. Two synthetic organizations set different prices for the same SKU. The benchmark covers a buyer from each organization, a buyer who belongs to both, explicit public pricing, guests, and requests that name an organization without a buyer membership.
 
 All 72 cases passed at eight-way concurrency with a p95 of 115 ms. Each case checked catalog HTML and product lookup, and the single-organization buyer cases also checked the saved cart. The warmed Redis entry retained the public page. Separate checks verified effective-price sorting and cursor pagination, public prices for products without overrides, quote revalidation after a price update, and loss of private access after membership removal. A Chromium check switched between organizations, repriced a saved cart and verified the live quote. The two-million-product public catalog benchmark passed its 280 requests.
+
+## Checkout review and confirmation — 2026-12-14
+
+`npm run test:checkout` verified address ownership, changed address and cart revisions, buyer membership removal, unavailable items, and changed line prices even when the subtotal stayed the same. Six concurrent confirmations returned one sandbox order and the saved cart was cleared once. Replaying the review after expiry returned the existing receipt. The live review used the organization price and the database still contained only the sandbox order.
+
+Chromium opened checkout from the storefront, reviewed the saved shipping address and server prices, then recovered the same confirmed receipt after a reload with an unresolved confirmation token.

@@ -1,0 +1,353 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { SavedAddress } from "@/lib/address-fields";
+import { pricingHref } from "@/lib/catalog-query";
+import { money } from "@/lib/products";
+
+type Review = {
+    address: SavedAddress;
+    organization: string | null;
+    lines: {
+        id: string;
+        name: string;
+        sku: string;
+        quantity: number;
+        unitCents: number;
+    }[];
+    subtotalCents: number;
+    pricesChanged: boolean;
+    reviewToken: string | null;
+};
+
+type Receipt = { orderId: string; subtotalCents: number };
+
+async function post(url: string, body: object) {
+    const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
+    });
+    return { response, data: await response.json() };
+}
+
+export default function CheckoutReview({
+    ownerId,
+    organization,
+    organizationName,
+    addresses,
+    cartRevision,
+    cartSize,
+    subtotalCents,
+    sandbox,
+}: {
+    ownerId: string;
+    organization: string;
+    organizationName: string | null;
+    addresses: SavedAddress[];
+    cartRevision: number;
+    cartSize: number;
+    subtotalCents: number | null;
+    sandbox: boolean;
+}) {
+    const router = useRouter();
+    const [addressId, setAddressId] = useState("");
+    const [review, setReview] = useState<Review | null>(null);
+    const [receipt, setReceipt] = useState<Receipt | null>(null);
+    const [pending, setPending] = useState<string | null>(null);
+    const [loaded, setLoaded] = useState(!sandbox);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const locked = useRef(false);
+    const retryKey = `aviate-checkout-confirmation:${ownerId}:${organization}`;
+    const address =
+        addresses.find(({ id }) => id === addressId) ??
+        addresses.find(({ defaultShipping }) => defaultShipping) ??
+        addresses[0];
+    const catalog = pricingHref("/", organization);
+    const reviewToken = review?.reviewToken;
+
+    useEffect(() => {
+        if (!sandbox) return;
+        const restore = window.setTimeout(() => {
+            try {
+                setPending(sessionStorage.getItem(retryKey));
+            } catch {
+                // The current page can still retry if browser storage is unavailable.
+            }
+            setLoaded(true);
+        }, 0);
+        return () => window.clearTimeout(restore);
+    }, [retryKey, sandbox]);
+
+    function savePending(value: string | null) {
+        setPending(value);
+        try {
+            if (value) sessionStorage.setItem(retryKey, value);
+            else sessionStorage.removeItem(retryKey);
+        } catch {
+            // Keep the review token in memory for retries on this page.
+        }
+    }
+
+    async function reviewCart(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!address || !loaded || pending || locked.current) return;
+        locked.current = true;
+        setBusy(true);
+        setError("");
+        setReview(null);
+        try {
+            const { response, data } = await post(
+                pricingHref("/api/checkout/review", organization),
+                {
+                    addressId: address.id,
+                    addressRevision: address.revision,
+                    cartRevision,
+                    expectedSubtotalCents: subtotalCents,
+                },
+            );
+            if (!response.ok) {
+                if (response.status === 409) router.refresh();
+                throw new Error(
+                    data.error || "Checkout review is unavailable.",
+                );
+            }
+            setReview(data);
+        } catch (problem) {
+            setError(
+                problem instanceof Error
+                    ? problem.message
+                    : "Checkout review is unavailable.",
+            );
+        } finally {
+            locked.current = false;
+            setBusy(false);
+        }
+    }
+
+    async function confirm(token: string) {
+        if (locked.current) return;
+        locked.current = true;
+        setBusy(true);
+        setError("");
+        savePending(token);
+        try {
+            const { response, data } = await post("/api/checkout/confirm", {
+                reviewToken: token,
+            });
+            if (!response.ok) {
+                if (response.status === 409 || response.status === 400) {
+                    savePending(null);
+                    setReview(null);
+                    router.refresh();
+                }
+                throw new Error(data.error || "Retry this order confirmation.");
+            }
+            setReceipt(data);
+            savePending(null);
+            setReview(null);
+            router.refresh();
+        } catch (problem) {
+            setError(
+                problem instanceof Error
+                    ? problem.message
+                    : "Retry this order confirmation.",
+            );
+        } finally {
+            locked.current = false;
+            setBusy(false);
+        }
+    }
+
+    return (
+        <>
+            <section className="account-intro">
+                <h1>{sandbox ? "Sandbox checkout" : "Checkout review"}</h1>
+                <p>Buying for {organizationName ?? "your personal account"}</p>
+                <Link href={catalog}>Back to storefront</Link>
+            </section>
+            {error && (
+                <p className="error" role="alert">
+                    {error}
+                </p>
+            )}
+            {receipt ? (
+                <section className="account-card" role="status">
+                    <h2>Sandbox order confirmed</h2>
+                    <p>Order {receipt.orderId}</p>
+                    <p>Subtotal {money(receipt.subtotalCents)}</p>
+                    <p>Your order is saved for simulated fulfillment.</p>
+                </section>
+            ) : pending ? (
+                <section className="account-card">
+                    <h2>Order confirmation</h2>
+                    <p>
+                        Retry the same confirmation to retrieve your sandbox
+                        order.
+                    </p>
+                    <button
+                        type="button"
+                        className="button navy"
+                        disabled={busy}
+                        onClick={() => void confirm(pending)}
+                    >
+                        {busy ? "Confirming…" : "Retry order confirmation"}
+                    </button>
+                </section>
+            ) : review ? (
+                <section className="account-card">
+                    <h2>Review your order</h2>
+                    <p>
+                        Buying for{" "}
+                        {review.organization ?? "your personal account"}
+                    </p>
+                    <h3>Shipping address</h3>
+                    <address>
+                        {review.address.recipient}
+                        <br />
+                        {review.address.company && (
+                            <>
+                                {review.address.company}
+                                <br />
+                            </>
+                        )}
+                        {review.address.line1}
+                        <br />
+                        {review.address.line2 && (
+                            <>
+                                {review.address.line2}
+                                <br />
+                            </>
+                        )}
+                        {review.address.city}, {review.address.region}{" "}
+                        {review.address.postalCode}
+                    </address>
+                    {review.address.instructions && (
+                        <p>
+                            Delivery instructions: {review.address.instructions}
+                        </p>
+                    )}
+                    {review.pricesChanged && (
+                        <p className="notice" role="status">
+                            Prices changed since you opened the cart. Review the
+                            updated subtotal below.
+                        </p>
+                    )}
+                    <div className="workspace-table">
+                        <table aria-label="Checkout items">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Quantity</th>
+                                    <th scope="col">Unit price</th>
+                                    <th scope="col">Line total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {review.lines.map((item) => (
+                                    <tr key={item.id}>
+                                        <th scope="row">
+                                            {item.name} · {item.sku}
+                                        </th>
+                                        <td>{item.quantity}</td>
+                                        <td>{money(item.unitCents)}</td>
+                                        <td>
+                                            {money(
+                                                item.unitCents * item.quantity,
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    <p>
+                        <strong>
+                            USD subtotal {money(review.subtotalCents)}
+                        </strong>{" "}
+                        before shipping and tax.
+                    </p>
+                    {reviewToken ? (
+                        <button
+                            type="button"
+                            className="button gold"
+                            disabled={busy}
+                            onClick={() => void confirm(reviewToken)}
+                        >
+                            Confirm sandbox order
+                        </button>
+                    ) : (
+                        <p>Prices verified for this review.</p>
+                    )}
+                    <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setReview(null)}
+                    >
+                        Change shipping address
+                    </button>
+                </section>
+            ) : (
+                <section className="account-card">
+                    <h2>Shipping address</h2>
+                    {!addresses.length ? (
+                        <p>Save a shipping address to review your order.</p>
+                    ) : (
+                        <form
+                            className="organization-form"
+                            onSubmit={reviewCart}
+                        >
+                            <label>
+                                Saved shipping address
+                                <select
+                                    value={address?.id ?? ""}
+                                    onChange={(event) =>
+                                        setAddressId(event.target.value)
+                                    }
+                                >
+                                    {addresses.map((saved) => (
+                                        <option key={saved.id} value={saved.id}>
+                                            {saved.label} · {saved.line1},{" "}
+                                            {saved.city}, {saved.region}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            {cartSize ? (
+                                <p>
+                                    {cartSize} cart{" "}
+                                    {cartSize === 1 ? "line" : "lines"}
+                                    {subtotalCents !== null && (
+                                        <>
+                                            {" "}
+                                            · Current subtotal{" "}
+                                            {money(subtotalCents)}
+                                        </>
+                                    )}
+                                </p>
+                            ) : (
+                                <p>
+                                    Add items to your cart before reviewing
+                                    checkout.
+                                </p>
+                            )}
+                            <button
+                                className="button gold"
+                                disabled={busy || !loaded || !cartSize}
+                            >
+                                {busy ? "Reviewing…" : "Review order"}
+                            </button>
+                        </form>
+                    )}
+                    <Link href="/account/addresses">
+                        Manage saved addresses
+                    </Link>
+                </section>
+            )}
+        </>
+    );
+}

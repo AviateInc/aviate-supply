@@ -8,17 +8,17 @@ A nonempty guest cart produces an explicit choice: merge it into the account car
 
 ## Integrity and ownership
 
-The server derives the owner from the authenticated HttpOnly session and checks the enabled, verified application user. A request's owner ID is only a stale-account check: supplying another ID cannot grant access. Demo and live catalogs use separate namespaces, and every write binds the expected catalog mode. No organization/contract pricing or shared organization cart is implied by this personal-cart increment.
+The server derives the owner from the authenticated HttpOnly session and checks the enabled, verified application user. A request's owner ID is only a stale-account check: supplying another ID cannot grant access. Demo and live catalogs use separate namespaces, and every write binds the expected catalog mode. Carts belong to individual accounts, and live cart prices follow the storefront's authorized organization context.
 
 Replacements require the latest cart revision and lock the account-cart row. A stale tab receives a conflict instead of silently overwriting newer data; the storefront retrieves the latest saved cart for review. Guest merges run under the same lock and commit their receipt atomically with the cart. Existing quantities/prices submitted from the browser cannot override server catalog prices. Limits are 100 distinct items and quantities from 1 through 999.
 
-Unavailable/deactivated stored items are retained for review and removal, not silently dropped or assigned a fabricated price. New items and quantity increases require an active catalog product. The server resolves selected live product IDs directly, including those outside the initial storefront slice. Subtotals use integer cents from current public catalog data; unavailable lines block the displayed total/checkout until reviewed. Real price/availability/freight revalidation before accepting an order remains checkout work.
+Unavailable/deactivated stored items are retained for review and removal, not silently dropped or assigned a fabricated price. New items and quantity increases require an active catalog product. The server resolves selected live product IDs directly, including those outside the initial storefront slice. Subtotals use integer cents from current public or authorized organization prices. Unavailable lines block checkout until reviewed.
 
 ## Punchout and checkout boundaries
 
 An active punchout uses its existing buyer-session browser namespace. The account-cart API rejects active punchout sessions, and the client does not merge guest/account carts into them. A returned punchout cart remains a requisition, not an order.
 
-Demo checkout remains demonstration-only: it does not charge, create a durable order, or transmit supplier orders. A successfully validated demo checkout clears the saved account cart through a version-checked write. Mutating controls are disabled while a checkout/save is in progress. Live checkout remains disabled.
+Demo mode supports a guest demonstration and an enabled, signed-in sandbox checkout. Sandbox confirmation revalidates the review and clears the saved cart in the same transaction as order creation. Live checkout currently reviews the shipping address and organization pricing. See [Checkout review](checkout-review.md).
 
 ## Verification and remaining work
 
