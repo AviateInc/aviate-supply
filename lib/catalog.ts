@@ -17,7 +17,8 @@ import {
     authorizedPricing,
     type OrganizationPricing,
 } from "./organization-pricing";
-import type { Product } from "./products";
+import { canPurchase, demoProducts, type Product } from "./products";
+import { shoppingDetails, substitutionIds } from "./product-details";
 
 let redis: ReturnType<typeof createClient> | undefined;
 let connecting: Promise<void> | undefined;
@@ -42,16 +43,62 @@ async function cache() {
     return redis;
 }
 
-type ProductRow = Omit<Product, "price"> & { price_cents: number };
+type ProductRow = Pick<
+    Product,
+    | "id"
+    | "sku"
+    | "name"
+    | "brand"
+    | "supplier"
+    | "category"
+    | "unit"
+    | "art"
+    | "color"
+    | "description"
+> & {
+    price_cents: number;
+    price_updated_at: Date | string | null;
+    subcategory: string;
+    part_number: string | null;
+    availability: Product["availability"] | null;
+    pack_size: number | null;
+    minimum_order: number;
+    order_multiple: number;
+    shopping_details: unknown;
+};
 const productFields =
-    "id,sku,name,brand,supplier,category,unit,art,color,description";
-const productColumns = `${productFields},price_cents`;
+    "id,sku,name,brand,supplier,category,unit,art,color,description,subcategory,part_number,availability,pack_size,minimum_order,order_multiple,shopping_details";
+const productColumns = `${productFields},price_cents,price_updated_at`;
+const scopedColumns = (source: "products" | "catalog_page") =>
+    `${productFields},COALESCE(op.unit_price_cents,price_cents) AS price_cents,
+    CASE WHEN op.product_id IS NULL THEN ${source}.price_updated_at ELSE op.price_updated_at END AS price_updated_at`;
 const pricingJoin = (source: "products" | "catalog_page") =>
     `LEFT JOIN organization_product_prices op ON op.product_id=${source}.id
      AND op.organization_id=(SELECT organization_id FROM authorized)`;
-const toProduct = ({ price_cents, ...row }: ProductRow): Product => ({
+const toProduct = ({
+    price_cents,
+    price_updated_at,
+    subcategory,
+    part_number,
+    availability,
+    pack_size,
+    minimum_order,
+    order_multiple,
+    shopping_details,
+    ...row
+}: ProductRow): Product => ({
     ...row,
     price: price_cents / 100,
+    subcategory: subcategory || undefined,
+    partNumber: part_number ?? undefined,
+    availability: availability ?? undefined,
+    packSize: pack_size ?? undefined,
+    minimumOrder: minimum_order,
+    orderMultiple: order_multiple,
+    priceUpdatedAt: price_updated_at
+        ? new Date(price_updated_at).toISOString()
+        : undefined,
+    details: shoppingDetails.parse(shopping_details),
 });
 
 type LivePage = {
@@ -82,8 +129,10 @@ export async function queryLivePage(
                 pricing && priceSort
                     ? `WITH authorized AS (${authorizedPricing("$2", "$3")})
                        SELECT id,COALESCE(op.unit_price_cents,price_cents) AS value
-                       FROM products ${pricingJoin("products")} WHERE id=$1 AND active=true`
-                    : `SELECT id,${sortColumn} AS value FROM products WHERE id=$1 AND active=true`,
+                       FROM products ${pricingJoin("products")} WHERE id=$1 AND active=true
+                       AND (NOT contract_only OR op.product_id IS NOT NULL)`
+                    : `SELECT id,${sortColumn} AS value FROM products WHERE id=$1 AND active=true
+                       ${pricing ? "" : "AND NOT contract_only"}`,
                 pricing && priceSort
                     ? [cursor, pricing.organizationId, pricing.userId]
                     : [cursor],
@@ -100,6 +149,11 @@ export async function queryLivePage(
         where.push(`category=${bind(filters.category)}`);
     if (filters.supplier !== allSuppliers)
         where.push(`supplier=${bind(filters.supplier)}`);
+    if (filters.subcategory)
+        where.push(`subcategory=${bind(filters.subcategory)}`);
+    if (filters.brand) where.push(`brand=${bind(filters.brand)}`);
+    if (filters.availability)
+        where.push(`availability=${bind(filters.availability)}`);
     const overrideWhere = [...where];
     if (boundary) {
         const boundaryValue = bind(boundary.value);
@@ -120,6 +174,12 @@ export async function queryLivePage(
     const authorized =
         pricing &&
         authorizedPricing(bind(pricing.organizationId), bind(pricing.userId));
+    where.push(
+        authorized && !priceSort
+            ? `(NOT contract_only OR EXISTS (SELECT 1 FROM organization_product_prices eligibility
+                 WHERE eligibility.product_id=products.id AND eligibility.organization_id=(SELECT organization_id FROM authorized)))`
+            : "NOT contract_only",
+    );
     if (authorized && priceSort)
         where.push(`NOT EXISTS (SELECT 1 FROM organization_product_prices op
                     WHERE op.product_id=products.id AND op.organization_id=(SELECT organization_id FROM authorized))`);
@@ -135,9 +195,10 @@ export async function queryLivePage(
             filters.q.toLowerCase().replace(/[\\%_]/g, "\\$&") + "%",
         );
         const textMatch = `search_document @@ plainto_tsquery('simple',${search})`;
+        const identifierMatch = `(lower(sku) LIKE ${sku} OR lower(part_number) LIKE ${sku})`;
         const textCandidates = `SELECT id,${sortColumn} FROM products WHERE ${predicate} AND ${textMatch}`;
         const skuCandidates = `SELECT id,${sortColumn} FROM products WHERE ${predicate}
-                               AND lower(sku) LIKE ${sku} AND (${textMatch}) IS NOT TRUE`;
+                               AND ${identifierMatch} AND (${textMatch}) IS NOT TRUE`;
         // Use a value-preserving expression so PostgreSQL sorts the matches
         // instead of walking the catalog's display-order index for rare terms.
         const searchSort =
@@ -151,7 +212,7 @@ export async function queryLivePage(
                        UNION ALL
                        (${skuCandidates} ORDER BY ${searchSort} ${direction},id ${direction} LIMIT ${limit})`;
         }
-        overrideWhere.push(`(${textMatch} OR lower(sku) LIKE ${sku})`);
+        overrideWhere.push(`(${textMatch} OR ${identifierMatch})`);
         sql = `WITH page AS (
                    SELECT id FROM (${matches}) AS matches
                    ORDER BY ${searchSort} ${direction},id ${direction} LIMIT ${limit}
@@ -163,7 +224,7 @@ export async function queryLivePage(
             // Keep the public price index path and merge only the best page from each set.
             sql = `WITH authorized AS (${authorized}), public_page AS (${sql}),
                    override_page AS (
-                       SELECT ${productFields},op.unit_price_cents AS price_cents
+                       SELECT ${productFields},op.unit_price_cents AS price_cents,op.price_updated_at
                        FROM organization_product_prices op JOIN products ON products.id=op.product_id
                        WHERE op.organization_id=(SELECT organization_id FROM authorized) AND ${overrideWhere.join(" AND ")}
                        ORDER BY op.unit_price_cents ${direction},id ${direction} LIMIT ${limit}
@@ -172,7 +233,7 @@ export async function queryLivePage(
                    ORDER BY ${order} LIMIT ${limit}`;
         } else {
             sql = `WITH authorized AS (${authorized}), catalog_page AS (${sql})
-                   SELECT ${productFields},COALESCE(op.unit_price_cents,price_cents) AS price_cents
+                   SELECT ${scopedColumns("catalog_page")}
                    FROM catalog_page ${pricingJoin("catalog_page")} ORDER BY ${order}`;
         }
     }
@@ -209,15 +270,30 @@ export async function getCatalogPage(
         !filters.q &&
         filters.category === allCategories &&
         filters.supplier === allSuppliers &&
+        !filters.subcategory &&
+        !filters.brand &&
+        !filters.availability &&
         filters.sort === "featured" &&
         !position.after &&
         !position.before;
-    const key = "catalog:public:usd:v2:first";
+    const key = "catalog:public:usd:v3:first";
     if (cacheable) {
         try {
             const client = await cache();
             const hit = await client?.get(key);
-            if (hit) return { mode: "live", ...(JSON.parse(hit) as LivePage) };
+            if (hit) {
+                const cached = JSON.parse(hit) as LivePage;
+                const ids = cached.products.map(({ id }) => id);
+                const current = await cartProducts(ids);
+                if (current.length === ids.length)
+                    return {
+                        ...cached,
+                        mode: "live",
+                        products: ids.map((id) =>
+                            current.find((p) => p.id === id)!,
+                        ),
+                    };
+            }
         } catch {
             /* PostgreSQL remains authoritative. */
         }
@@ -237,16 +313,17 @@ export async function getCatalogPage(
 export async function cartProducts(
     ids: string[],
     pricing: OrganizationPricing | null = null,
+    database?: Pick<AuthDatabase, "query">,
 ): Promise<Product[]> {
     if (!ids.length) return [];
     if (process.env.CATALOG_MODE !== "live") return demoProductsById(ids);
 
-    const result = await db().query<ProductRow>(
+    const result = await (database ?? db()).query<ProductRow>(
         pricing
             ? `WITH authorized AS (${authorizedPricing("$2", "$3")})
-               SELECT ${productFields},COALESCE(op.unit_price_cents,price_cents) AS price_cents
-               FROM products ${pricingJoin("products")} WHERE active=true AND id=ANY($1::text[])`
-            : `SELECT ${productColumns} FROM products WHERE active=true AND id=ANY($1::text[])`,
+               SELECT ${scopedColumns("products")} FROM products ${pricingJoin("products")}
+               WHERE active AND (NOT contract_only OR op.product_id IS NOT NULL) AND id=ANY($1::text[])`
+            : `SELECT ${productColumns} FROM products WHERE active AND NOT contract_only AND id=ANY($1::text[])`,
         pricing ? [ids, pricing.organizationId, pricing.userId] : [ids],
     );
     return result.rows.map(toProduct);
@@ -268,8 +345,122 @@ export async function reorderProducts(
          ON (p.supplier,p.sku)=(i.supplier,i.sku) WHERE p.active`,
         [JSON.stringify(items)],
     );
+    return (
+        await cartProducts(
+            rows.map(({ id }) => id),
+            pricing,
+        )
+    ).filter(canPurchase);
+}
+
+export async function catalogDirectory(pricing: OrganizationPricing | null) {
+    if (process.env.CATALOG_MODE !== "live")
+        return {
+            taxonomy: demoProducts.map(({ category, subcategory }) => ({
+                category,
+                subcategory: subcategory ?? "",
+            })),
+            brands: [...new Set(demoProducts.map(({ brand }) => brand))].sort(),
+            suppliers: [
+                ...new Set(demoProducts.map(({ supplier }) => supplier)),
+            ].sort(),
+        };
+
+    const access = pricing
+        ? `(NOT contract_only OR EXISTS (
+             SELECT 1 FROM organization_product_prices op WHERE op.product_id=products.id
+             AND op.organization_id IN (${authorizedPricing("$1", "$2")})))`
+        : "NOT contract_only";
+    const bindings = pricing ? [pricing.organizationId, pricing.userId] : [];
+    const [taxonomy, brands, suppliers] = await Promise.all([
+        db().query<{ category: string; subcategory: string }>(
+            `SELECT DISTINCT category,subcategory FROM products WHERE active AND ${access} ORDER BY category,subcategory`,
+            bindings,
+        ),
+        db().query<{ brand: string }>(
+            `SELECT DISTINCT brand FROM products WHERE active AND brand <> '' AND ${access} ORDER BY brand`,
+            bindings,
+        ),
+        db().query<{ supplier: string }>(
+            `SELECT DISTINCT supplier FROM products WHERE active AND ${access} ORDER BY supplier`,
+            bindings,
+        ),
+    ]);
+    return {
+        taxonomy: taxonomy.rows,
+        brands: brands.rows.map(({ brand }) => brand),
+        suppliers: suppliers.rows.map(({ supplier }) => supplier),
+    };
+}
+
+export async function productAlternatives(
+    product: Product,
+    pricing: OrganizationPricing | null,
+) {
+    if (process.env.CATALOG_MODE !== "live")
+        return { variants: [], substitutes: [] };
+    const access = pricing
+        ? `(NOT contract_only OR EXISTS (
+             SELECT 1 FROM organization_product_prices op WHERE op.product_id=p.id
+             AND op.organization_id IN (${authorizedPricing("$2", "$3")})))`
+        : "NOT contract_only";
+    const bindings = pricing
+        ? [product.id, pricing.organizationId, pricing.userId]
+        : [product.id];
+    const [variants, substitutions] = await Promise.all([
+        db().query<{ id: string }>(
+            `SELECT p.id FROM products p WHERE p.active AND p.id <> $1
+             AND p.variant_group=(SELECT variant_group FROM products WHERE id=$1)
+             AND ${access} ORDER BY p.name,p.id LIMIT 30`,
+            bindings,
+        ),
+        db().query<{ ids: unknown }>(
+            `SELECT shopping_details->'substituteIds' AS ids FROM products p
+             WHERE p.id=$1 AND p.active AND ${access}`,
+            bindings,
+        ),
+    ]);
+    const [related, substitutes] = await Promise.all([
+        cartProducts(
+            variants.rows.map(({ id }) => id),
+            pricing,
+        ),
+        cartProducts(
+            substitutionIds.parse(substitutions.rows[0]?.ids),
+            pricing,
+        ),
+    ]);
+    return { variants: related, substitutes: substitutes.filter(canPurchase) };
+}
+
+export async function catalogItemsByCode(
+    codes: string[],
+    pricing: OrganizationPricing | null,
+) {
+    if (process.env.CATALOG_MODE !== "live")
+        return codes.flatMap((code) =>
+            ["Grainger", "Staples"].flatMap((supplier) => {
+                const product = demoProductBySku(supplier, code.toUpperCase());
+                return product ? [product] : [];
+            }),
+        );
+    const access = pricing
+        ? `(NOT contract_only OR EXISTS (
+             SELECT 1 FROM organization_product_prices op WHERE op.product_id=products.id
+             AND op.organization_id IN (${authorizedPricing("$2", "$3")})))`
+        : "NOT contract_only";
+    const found = await db().query<{ id: string }>(
+        `SELECT DISTINCT result.id FROM unnest($1::text[]) code
+         CROSS JOIN LATERAL (
+            SELECT id FROM products WHERE active AND ${access}
+              AND (lower(sku)=code OR lower(part_number)=code)
+            ORDER BY (lower(sku)=code) DESC,id
+            LIMIT 51
+         ) result`,
+        pricing ? [codes, pricing.organizationId, pricing.userId] : [codes],
+    );
     return cartProducts(
-        rows.map(({ id }) => id),
+        found.rows.map(({ id }) => id),
         pricing,
     );
 }

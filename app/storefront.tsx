@@ -25,7 +25,17 @@ import {
     Check,
     Trash2,
 } from "lucide-react";
-import { categories, money, type Product } from "@/lib/products";
+import {
+    availabilityLabels,
+    canPurchase,
+    categories,
+    money,
+    nextQuantity,
+    quantityRule,
+    type Product,
+} from "@/lib/products";
+import { cartIssues } from "@/lib/cart";
+import { addShoppingLines } from "@/lib/quick-order";
 import type { CatalogPage } from "@/lib/catalog";
 import {
     allCategories,
@@ -45,6 +55,8 @@ import SupplierBrand from "./supplier-brand";
 import AccountLink from "./account-link";
 import useShoppingCart from "./use-shopping-cart";
 import CatalogPagination from "./catalog-pagination";
+import { ProductVisual } from "./catalog/product-content";
+import ProductComparison from "./catalog/product-comparison";
 
 export default function Storefront({
     catalog,
@@ -83,6 +95,8 @@ export default function Storefront({
         account && !punchout && (mode === "live" || sandboxCheckout);
     const [cartOpen, setCartOpen] = useState(openCart);
     const [selected, setSelected] = useState<Product | null>(null);
+    const [compare, setCompare] = useState<Product[]>([]);
+    const [cartStatus, setCartStatus] = useState("");
     const [checkout, setCheckout] = useState(false);
     const [result, setResult] = useState("");
     const [error, setError] = useState("");
@@ -90,6 +104,7 @@ export default function Storefront({
     const [menu, setMenu] = useState(false);
     const drawer = useRef<HTMLDialogElement>(null);
     const detail = useRef<HTMLDialogElement>(null);
+    const cartButton = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         if (cartOpen) drawer.current?.showModal();
         else drawer.current?.close();
@@ -141,10 +156,7 @@ export default function Storefront({
               : "";
     const subtotal = account
         ? account.subtotalCents
-        : cart.some(
-                (line) =>
-                    !cartProducts.some((product) => product.id === line.id),
-            )
+        : cartIssues(cart, cartProducts).length
           ? null
           : cart.reduce(
                 (s, l) =>
@@ -157,18 +169,42 @@ export default function Storefront({
                 0,
             );
 
-    function add(id: string) {
+    async function add(product: Product) {
         if (busy || cartSaving || !ready) return;
         setResult("");
         setError("");
-        setCart((c) =>
-            c.some((l) => l.id === id)
-                ? c.map((l) =>
-                      l.id === id
-                          ? { ...l, quantity: Math.min(999, l.quantity + 1) }
-                          : l,
-                  )
-                : [...c, { id, quantity: 1 }],
+        try {
+            const current =
+                cart.find(({ id }) => id === product.id)?.quantity ?? 0;
+            if (
+                await setCart(
+                    addShoppingLines(cart, [
+                        {
+                            product,
+                            quantity: nextQuantity(product, current) - current,
+                        },
+                    ]),
+                )
+            )
+                setCartStatus(`Added ${product.name} to your cart.`);
+        } catch (problem) {
+            setError(
+                problem instanceof Error
+                    ? problem.message
+                    : "Unable to add this product.",
+            );
+        }
+    }
+
+    function decrease(product: Product, current: number) {
+        const multiple = product.orderMultiple ?? 1;
+        const quantity = Math.floor((current - 1) / multiple) * multiple;
+        void setCart((items) =>
+            quantity < nextQuantity(product)
+                ? items.filter(({ id }) => id !== product.id)
+                : items.map((line) =>
+                      line.id === product.id ? { ...line, quantity } : line,
+                  ),
         );
     }
 
@@ -184,7 +220,7 @@ export default function Storefront({
     }
 
     function browse(next = allCategories) {
-        navigate({ category: next });
+        navigate({ category: next, subcategory: undefined });
         document
             .getElementById("catalog")
             ?.scrollIntoView({ behavior: "smooth" });
@@ -324,6 +360,7 @@ export default function Storefront({
 
                     <button
                         className="cart-button"
+                        ref={cartButton}
                         onClick={() => setCartOpen(true)}
                         aria-label={`Open cart, ${count} items`}
                     >
@@ -353,22 +390,33 @@ export default function Storefront({
                         <Menu size={17} /> Shop all categories{" "}
                         <ChevronDown size={15} />
                     </button>
+                    <Link href={pricingHref("/catalog", organization)}>
+                        Categories &amp; brands
+                    </Link>
+                    <Link href={pricingHref("/quick-order", organization)}>
+                        Quick order
+                    </Link>
+                    {mode === "demo" && (
+                        <>
+                            <button onClick={() => browse("Safety & PPE")}>
+                                Safety & PPE
+                            </button>
 
-                    <button onClick={() => browse("Safety & PPE")}>
-                        Safety & PPE
-                    </button>
+                            <button onClick={() => browse("Tools & equipment")}>
+                                Tools & equipment
+                            </button>
 
-                    <button onClick={() => browse("Tools & equipment")}>
-                        Tools & equipment
-                    </button>
+                            <button onClick={() => browse("Office supplies")}>
+                                Office essentials
+                            </button>
 
-                    <button onClick={() => browse("Office supplies")}>
-                        Office essentials
-                    </button>
-
-                    <button onClick={() => browse("Janitorial & facility")}>
-                        Facility supplies
-                    </button>
+                            <button
+                                onClick={() => browse("Janitorial & facility")}
+                            >
+                                Facility supplies
+                            </button>
+                        </>
+                    )}
 
                     <Link href="/procurement" className="nav-business">
                         <Building2 size={16} /> For your organization
@@ -377,6 +425,14 @@ export default function Storefront({
             </header>
 
             <main id="main">
+                <span className="sr-only" role="status">
+                    {cartStatus}
+                </span>
+                {!cartOpen && (error || cartError) && (
+                    <p className="wrap" role="alert">
+                        {error || cartError}
+                    </p>
+                )}
                 <section className="hero wrap">
                     <div className="hero-copy">
                         <div className="eyebrow">
@@ -487,57 +543,61 @@ export default function Storefront({
                     </div>
                 </section>
 
-                <section className="category-section wrap">
-                    <div className="section-heading">
-                        <div>
-                            <span className="eyebrow dark">
-                                FIND YOUR EVERYDAY
-                            </span>
-                            <h2>A place for every essential.</h2>
+                {mode === "demo" && (
+                    <section className="category-section wrap">
+                        <div className="section-heading">
+                            <div>
+                                <span className="eyebrow dark">
+                                    FIND YOUR EVERYDAY
+                                </span>
+                                <h2>A place for every essential.</h2>
+                            </div>
+
+                            <button
+                                className="text-button"
+                                onClick={() => browse()}
+                            >
+                                View all categories
+                            </button>
                         </div>
 
-                        <button
-                            className="text-button"
-                            onClick={() => browse()}
-                        >
-                            View all categories
-                        </button>
-                    </div>
+                        <div className="category-grid">
+                            {categories.map((c, i) => {
+                                const Icon = categoryIcons[i];
 
-                    <div className="category-grid">
-                        {categories.map((c, i) => {
-                            const Icon = categoryIcons[i];
-
-                            return (
-                                <button
-                                    key={c}
-                                    onClick={() => browse(c)}
-                                    className={
-                                        category === c
-                                            ? "category-card active"
-                                            : "category-card"
-                                    }
-                                >
-                                    <span className={`category-icon cat-${i}`}>
-                                        <Icon size={29} strokeWidth={1.4} />
-                                    </span>
-                                    <span>{c}</span>
-                                    <small>
-                                        {
-                                            [
-                                                "Protection for the task",
-                                                "Built to get it done",
-                                                "Make work flow",
-                                                "Care for your space",
-                                                "Power your everyday",
-                                            ][i]
+                                return (
+                                    <button
+                                        key={c}
+                                        onClick={() => browse(c)}
+                                        className={
+                                            category === c
+                                                ? "category-card active"
+                                                : "category-card"
                                         }
-                                    </small>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </section>
+                                    >
+                                        <span
+                                            className={`category-icon cat-${i}`}
+                                        >
+                                            <Icon size={29} strokeWidth={1.4} />
+                                        </span>
+                                        <span>{c}</span>
+                                        <small>
+                                            {
+                                                [
+                                                    "Protection for the task",
+                                                    "Built to get it done",
+                                                    "Make work flow",
+                                                    "Care for your space",
+                                                    "Power your everyday",
+                                                ][i]
+                                            }
+                                        </small>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
 
                 <section
                     id="catalog"
@@ -550,9 +610,14 @@ export default function Storefront({
                                 THE WORKDAY LINEUP
                             </span>
                             <h2>
-                                {category === "All essentials"
-                                    ? "Small essentials. Big difference."
-                                    : category}
+                                {filters.brand ||
+                                    filters.subcategory ||
+                                    (category === allCategories &&
+                                    supplier !== allSuppliers
+                                        ? supplier
+                                        : category === "All essentials"
+                                          ? "Small essentials. Big difference."
+                                          : category)}
                             </h2>
                         </div>
 
@@ -564,61 +629,104 @@ export default function Storefront({
                     </div>
 
                     <div className="catalog-toolbar">
-                        <div className="filter-tabs">
-                            <button
-                                className={
-                                    category === "All essentials"
-                                        ? "selected"
-                                        : ""
-                                }
-                                onClick={() =>
-                                    navigate({ category: allCategories })
-                                }
-                            >
-                                All essentials
-                            </button>
+                        {mode === "demo" && (
+                            <div className="filter-tabs">
+                                <button
+                                    className={
+                                        category === "All essentials"
+                                            ? "selected"
+                                            : ""
+                                    }
+                                    onClick={() =>
+                                        navigate({
+                                            category: allCategories,
+                                            subcategory: undefined,
+                                        })
+                                    }
+                                >
+                                    All essentials
+                                </button>
 
-                            <button
-                                className={
-                                    category === "Safety & PPE"
-                                        ? "selected"
-                                        : ""
-                                }
-                                onClick={() =>
-                                    navigate({ category: "Safety & PPE" })
-                                }
-                            >
-                                Safety
-                            </button>
+                                <button
+                                    className={
+                                        category === "Safety & PPE"
+                                            ? "selected"
+                                            : ""
+                                    }
+                                    onClick={() =>
+                                        navigate({
+                                            category: "Safety & PPE",
+                                            subcategory: undefined,
+                                        })
+                                    }
+                                >
+                                    Safety
+                                </button>
 
-                            <button
-                                className={
-                                    category === "Office supplies"
-                                        ? "selected"
-                                        : ""
-                                }
-                                onClick={() =>
-                                    navigate({ category: "Office supplies" })
-                                }
-                            >
-                                Office
-                            </button>
+                                <button
+                                    className={
+                                        category === "Office supplies"
+                                            ? "selected"
+                                            : ""
+                                    }
+                                    onClick={() =>
+                                        navigate({
+                                            category: "Office supplies",
+                                            subcategory: undefined,
+                                        })
+                                    }
+                                >
+                                    Office
+                                </button>
 
-                            <button
-                                className={
-                                    category === "Tools & equipment"
-                                        ? "selected"
-                                        : ""
-                                }
-                                onClick={() =>
-                                    navigate({ category: "Tools & equipment" })
-                                }
-                            >
-                                Tools
-                            </button>
-                        </div>
+                                <button
+                                    className={
+                                        category === "Tools & equipment"
+                                            ? "selected"
+                                            : ""
+                                    }
+                                    onClick={() =>
+                                        navigate({
+                                            category: "Tools & equipment",
+                                            subcategory: undefined,
+                                        })
+                                    }
+                                >
+                                    Tools
+                                </button>
+                            </div>
+                        )}
 
                         <div className="selects">
+                            {mode === "live" && (
+                                <label>
+                                    <select
+                                        aria-label="Availability"
+                                        value={filters.availability ?? ""}
+                                        onChange={(event) =>
+                                            navigate({
+                                                availability: (event.target
+                                                    .value ||
+                                                    undefined) as CatalogFilters["availability"],
+                                            })
+                                        }
+                                    >
+                                        <option value="">
+                                            All availability
+                                        </option>
+                                        {Object.entries(availabilityLabels).map(
+                                            ([value, label]) => (
+                                                <option
+                                                    key={value}
+                                                    value={value}
+                                                >
+                                                    {label}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                </label>
+                            )}
                             <details
                                 className="supplier-filter"
                                 onKeyDown={(event) => {
@@ -723,6 +831,19 @@ export default function Storefront({
                             </label>
                         </div>
                     </div>
+                    {(filters.brand || filters.subcategory) && (
+                        <button
+                            className="text-button"
+                            onClick={() =>
+                                navigate({
+                                    brand: undefined,
+                                    subcategory: undefined,
+                                })
+                            }
+                        >
+                            Clear brand and subcategory filters
+                        </button>
+                    )}
 
                     {organizations.length > 0 && (
                         <label className="results-count">
@@ -754,6 +875,15 @@ export default function Storefront({
                             : `${visible.length} ${visible.length === 1 ? "product" : "products"}`}
                         {query && ` matching “${query}”`}
                     </p>
+                    {compare.length > 0 && (
+                        <ProductComparison
+                            products={compare}
+                            organization={organization}
+                            remove={(id) =>
+                                setCompare(compare.filter((p) => p.id !== id))
+                            }
+                        />
+                    )}
 
                     <div className="product-grid">
                         {visible.map((p) => (
@@ -767,7 +897,7 @@ export default function Storefront({
                                         <SupplierBrand name={p.supplier} />
                                     </span>
 
-                                    <ProductArt kind={p.art} color={p.color} />
+                                    <ProductVisual product={p} decorative />
 
                                     <span className="view-detail">
                                         View details
@@ -779,26 +909,54 @@ export default function Storefront({
                                         {p.brand}
                                     </span>
 
-                                    <button
+                                    <Link
                                         className="product-title"
-                                        onClick={() => setSelected(p)}
+                                        href={pricingHref(
+                                            `/catalog/${encodeURIComponent(p.id)}`,
+                                            organization,
+                                        )}
                                     >
                                         {p.name}
-                                    </button>
+                                    </Link>
 
                                     <span className="product-sku">{p.sku}</span>
+                                    {p.partNumber && (
+                                        <span className="product-sku">
+                                            Part {p.partNumber}
+                                        </span>
+                                    )}
+                                    {p.availability && (
+                                        <small>
+                                            {availabilityLabels[p.availability]}
+                                        </small>
+                                    )}
                                     <div className="product-bottom">
                                         <span className="price">
                                             {money(Math.round(p.price * 100))}
                                             <small>/ {p.unit}</small>
+                                            {p.packSize && (
+                                                <small>
+                                                    {" "}
+                                                    · {p.packSize} per {p.unit}
+                                                </small>
+                                            )}
                                         </span>
 
                                         <button
                                             className="add-button"
                                             disabled={
-                                                busy || cartSaving || !ready
+                                                busy ||
+                                                cartSaving ||
+                                                !ready ||
+                                                !canPurchase(p) ||
+                                                nextQuantity(
+                                                    p,
+                                                    cart.find(
+                                                        ({ id }) => id === p.id,
+                                                    )?.quantity,
+                                                ) > 999
                                             }
-                                            onClick={() => add(p.id)}
+                                            onClick={() => void add(p)}
                                             aria-label={`Add ${p.name} to cart`}
                                         >
                                             {cart.some((l) => l.id === p.id) ? (
@@ -808,6 +966,33 @@ export default function Storefront({
                                             )}
                                         </button>
                                     </div>
+                                    <button
+                                        className="text-button compare-button"
+                                        aria-pressed={compare.some(
+                                            ({ id }) => id === p.id,
+                                        )}
+                                        disabled={
+                                            compare.length === 4 &&
+                                            !compare.some(
+                                                ({ id }) => id === p.id,
+                                            )
+                                        }
+                                        aria-label={`Compare ${p.name}`}
+                                        onClick={() =>
+                                            setCompare(
+                                                compare.some(
+                                                    ({ id }) => id === p.id,
+                                                )
+                                                    ? compare.filter(
+                                                          ({ id }) =>
+                                                              id !== p.id,
+                                                      )
+                                                    : [...compare, p],
+                                            )
+                                        }
+                                    >
+                                        Compare
+                                    </button>
                                 </div>
                             </article>
                         ))}
@@ -818,7 +1003,30 @@ export default function Storefront({
                             <Search size={30} />
 
                             <h3>No products found</h3>
-                            <p>Try another search or reset your filters.</p>
+                            <p>
+                                Check the SKU or part number, try fewer
+                                keywords, or browse the catalog.
+                            </p>
+                            {query && (
+                                <button
+                                    className="text-button"
+                                    onClick={() =>
+                                        navigate({
+                                            category: allCategories,
+                                            brand: undefined,
+                                            subcategory: undefined,
+                                            supplier: allSuppliers,
+                                            availability: undefined,
+                                        })
+                                    }
+                                >
+                                    Search all categories and suppliers for “
+                                    {query}”
+                                </button>
+                            )}
+                            <Link href={pricingHref("/catalog", organization)}>
+                                Browse categories and brands
+                            </Link>
 
                             <button
                                 className="button navy"
@@ -828,6 +1036,9 @@ export default function Storefront({
                                         category: allCategories,
                                         supplier: allSuppliers,
                                         sort: "featured",
+                                        brand: undefined,
+                                        subcategory: undefined,
+                                        availability: undefined,
                                     })
                                 }
                             >
@@ -905,9 +1116,12 @@ export default function Storefront({
                     <div>
                         <span>SHOP</span>
                         <button onClick={() => browse()}>All essentials</button>
-                        <button onClick={() => browse("Office supplies")}>
-                            Office supplies
-                        </button>
+                        <Link href={pricingHref("/catalog", organization)}>
+                            Categories &amp; brands
+                        </Link>
+                        <Link href={pricingHref("/quick-order", organization)}>
+                            Quick order
+                        </Link>
                     </div>
 
                     <div>
@@ -943,6 +1157,10 @@ export default function Storefront({
                 className="cart-dialog"
                 aria-labelledby="cart-title"
                 onCancel={() => setCartOpen(false)}
+                onClose={() => {
+                    if (document.activeElement === document.body)
+                        cartButton.current?.focus();
+                }}
                 onClick={(e) => {
                     if (e.target === e.currentTarget) setCartOpen(false);
                 }}
@@ -982,6 +1200,30 @@ export default function Storefront({
                               ? "Kept separate for your purchasing session"
                               : "Guest cart in this browser"}
                 </p>
+                {account && (
+                    <div className="cart-shopping-links shopping-links">
+                        <Link
+                            href={pricingHref(
+                                "/account/shopping",
+                                organization,
+                            )}
+                        >
+                            Shopping list and quotes
+                        </Link>
+                        {cart.length > 0 && subtotal !== null && (
+                            <Link
+                                href={
+                                    pricingHref(
+                                        "/account/shopping",
+                                        organization,
+                                    ) + "#request-quote"
+                                }
+                            >
+                                Request a quote
+                            </Link>
+                        )}
+                    </div>
+                )}
                 {(cartError || error) && (
                     <p className="error" role="alert">
                         {cartError || error}
@@ -1084,6 +1326,30 @@ export default function Storefront({
                                             >
                                                 Remove unavailable item
                                             </button>
+                                            {account && (
+                                                <button
+                                                    className="text-button"
+                                                    disabled={
+                                                        busy ||
+                                                        cartSaving ||
+                                                        !ready
+                                                    }
+                                                    onClick={() =>
+                                                        void setCart(
+                                                            (items) =>
+                                                                items.filter(
+                                                                    ({ id }) =>
+                                                                        id !==
+                                                                        line.id,
+                                                                ),
+                                                            line.id,
+                                                        )
+                                                    }
+                                                >
+                                                    Save unavailable item for
+                                                    later
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 );
@@ -1091,10 +1357,7 @@ export default function Storefront({
                             return (
                                 <div className="cart-line" key={p.id}>
                                     <div className="cart-art">
-                                        <ProductArt
-                                            kind={p.art}
-                                            color={p.color}
-                                        />
+                                        <ProductVisual product={p} decorative />
                                     </div>
 
                                     <div className="cart-item-info">
@@ -1104,6 +1367,44 @@ export default function Storefront({
                                             · {p.sku}
                                         </small>
 
+                                        {!canPurchase(p) && (
+                                            <p>
+                                                Unavailable ·{" "}
+                                                <Link
+                                                    href={pricingHref(
+                                                        `/catalog/${encodeURIComponent(p.id)}`,
+                                                        organization,
+                                                    )}
+                                                >
+                                                    Check product and
+                                                    alternatives
+                                                </Link>
+                                            </p>
+                                        )}
+                                        {canPurchase(p) &&
+                                            cartIssues([line], [p]).length >
+                                                0 && <p>{quantityRule(p)}</p>}
+                                        {account && (
+                                            <button
+                                                className="text-button"
+                                                aria-label={`Save ${p.name} for later`}
+                                                disabled={
+                                                    busy || cartSaving || !ready
+                                                }
+                                                onClick={() =>
+                                                    void setCart(
+                                                        (items) =>
+                                                            items.filter(
+                                                                ({ id }) =>
+                                                                    id !== p.id,
+                                                            ),
+                                                        p.id,
+                                                    )
+                                                }
+                                            >
+                                                Save for later
+                                            </button>
+                                        )}
                                         <div className="quantity">
                                             <button
                                                 disabled={
@@ -1111,24 +1412,7 @@ export default function Storefront({
                                                 }
                                                 aria-label={`Decrease ${p.name} quantity`}
                                                 onClick={() =>
-                                                    setCart((c) =>
-                                                        c
-                                                            .map((l) =>
-                                                                l.id === p.id
-                                                                    ? {
-                                                                          ...l,
-                                                                          quantity:
-                                                                              l.quantity -
-                                                                              1,
-                                                                      }
-                                                                    : l,
-                                                            )
-                                                            .filter(
-                                                                (l) =>
-                                                                    l.quantity >
-                                                                    0,
-                                                            ),
-                                                    )
+                                                    decrease(p, line.quantity)
                                                 }
                                             >
                                                 <Minus size={13} />
@@ -1137,10 +1421,17 @@ export default function Storefront({
                                             <span>{line.quantity}</span>
                                             <button
                                                 disabled={
-                                                    busy || cartSaving || !ready
+                                                    busy ||
+                                                    cartSaving ||
+                                                    !ready ||
+                                                    !canPurchase(p) ||
+                                                    nextQuantity(
+                                                        p,
+                                                        line.quantity,
+                                                    ) > 999
                                                 }
                                                 aria-label={`Increase ${p.name} quantity`}
-                                                onClick={() => add(p.id)}
+                                                onClick={() => void add(p)}
                                             >
                                                 <Plus size={13} />
                                             </button>
@@ -1268,10 +1559,7 @@ export default function Storefront({
                         </button>
 
                         <div className="detail-art">
-                            <ProductArt
-                                kind={selected.art}
-                                color={selected.color}
-                            />
+                            <ProductVisual product={selected} />
                         </div>
 
                         <div className="detail-copy">
@@ -1284,6 +1572,16 @@ export default function Storefront({
                             <p>{selected.description}</p>
 
                             <small>{selected.sku}</small>
+                            <p>
+                                <Link
+                                    href={pricingHref(
+                                        `/catalog/${encodeURIComponent(selected.id)}`,
+                                        organization,
+                                    )}
+                                >
+                                    Full product details
+                                </Link>
+                            </p>
 
                             <p className="detail-price">
                                 {money(Math.round(selected.price * 100))}
@@ -1292,9 +1590,14 @@ export default function Storefront({
 
                             <button
                                 className="button gold full"
-                                disabled={busy || cartSaving || !ready}
-                                onClick={() => {
-                                    add(selected.id);
+                                disabled={
+                                    busy ||
+                                    cartSaving ||
+                                    !ready ||
+                                    !canPurchase(selected)
+                                }
+                                onClick={async () => {
+                                    await add(selected);
                                     setSelected(null);
                                     setCartOpen(true);
                                 }}

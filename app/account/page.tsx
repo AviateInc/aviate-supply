@@ -56,6 +56,16 @@ export default async function Account() {
             <div className="account-grid">
                 <section className="account-card">
                     <Package size={25} />
+                    <h2>Shopping list and quotes</h2>
+                    <p>
+                        Open saved products and request a quote from your cart.
+                    </p>
+                    <Link className="button navy" href="/account/shopping">
+                        Open shopping workspace
+                    </Link>
+                </section>
+                <section className="account-card">
+                    <Package size={25} />
                     <h2>Your orders</h2>
                     <p>
                         Review sandbox order details and simulated fulfillment

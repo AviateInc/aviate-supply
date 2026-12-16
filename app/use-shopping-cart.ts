@@ -222,6 +222,7 @@ export default function useShoppingCart(organization?: string) {
 
     async function setCart(
         update: SetStateAction<CartLine[]>,
+        saveForLater?: string,
     ): Promise<boolean> {
         if (locked.current || scope.current === "loading") {
             setError("Wait for your cart to finish loading or saving.");
@@ -278,6 +279,7 @@ export default function useShoppingCart(organization?: string) {
                 revision: owner.revision,
                 catalogMode: owner.mode,
                 items,
+                saveForLater,
             });
             if (requestGeneration === generation.current) applyAccount(value);
             return true;

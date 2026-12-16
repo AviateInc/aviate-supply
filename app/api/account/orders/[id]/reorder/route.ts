@@ -8,6 +8,7 @@ import { readBody, sameOrigin } from "@/lib/http";
 import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 import { punchoutSession } from "@/lib/punchout";
 import { CartConflict, changeSavedCart } from "@/lib/saved-cart";
+import { quantityAllowed } from "@/lib/products";
 
 const command = z.discriminatedUnion("action", [
     z.object({ action: z.literal("preview") }).strict(),
@@ -68,9 +69,13 @@ export async function POST(
         );
         const items = new Map<string, number>();
         const lines = order.lines.map((line) => {
-            const product = bySku.get(
+            const candidate = bySku.get(
                 itemKey(line.supplier, line.sku_snapshot),
             );
+            const product =
+                candidate && quantityAllowed(candidate, line.quantity)
+                    ? candidate
+                    : undefined;
             if (product)
                 items.set(
                     product.id,

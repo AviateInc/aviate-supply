@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Product } from "./products";
+import { canPurchase, quantityAllowed, type Product } from "./products";
 
 export const cartSchema = z
     .array(
@@ -17,7 +17,10 @@ export const cartSchema = z
 export function priceCart(input: unknown, products: Product[]) {
     const lines = cartSchema.parse(input).map((line) => {
         const p = products.find((p) => p.id === line.id);
-        if (!p) throw new Error("An item is no longer available");
+        if (!p || !canPurchase(p) || !quantityAllowed(p, line.quantity))
+            throw new Error(
+                "An item is unavailable or its quantity no longer meets the purchase requirements",
+            );
         return { ...line, product: p, unitCents: Math.round(p.price * 100) };
     });
 
@@ -26,4 +29,19 @@ export function priceCart(input: unknown, products: Product[]) {
         0,
     );
     return { lines, subtotalCents };
+}
+
+export function cartIssues(
+    items: { id: string; quantity: number }[],
+    products: Product[],
+) {
+    const byId = new Map(products.map((product) => [product.id, product]));
+    return items.filter(({ id, quantity }) => {
+        const product = byId.get(id);
+        return (
+            !product ||
+            !canPurchase(product) ||
+            !quantityAllowed(product, quantity)
+        );
+    });
 }

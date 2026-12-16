@@ -100,10 +100,19 @@ export const authReturnPaths = [
     "/invite",
     "/account/addresses",
     "/account/orders",
+    "/account/shopping",
     "/checkout",
 ] as const;
 
 export function safeReturnTo(value: unknown) {
+    if (
+        typeof value === "string" &&
+        /^\/catalog\/[A-Za-z0-9][A-Za-z0-9_.~-]{0,99}(?:\?organization=(?:public|[0-9a-fA-F-]{36}))?$/.test(
+            value,
+        ) &&
+        !/[\r\n]/.test(value)
+    )
+        return value;
     return authReturnPaths.find((path) => path === value) ?? "/account";
 }
 

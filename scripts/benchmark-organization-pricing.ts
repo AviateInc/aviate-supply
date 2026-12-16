@@ -226,7 +226,7 @@ async function main() {
                     await cache.connect();
                     try {
                         const cached = JSON.parse(
-                            (await cache.get("catalog:public:usd:v2:first")) ??
+                            (await cache.get("catalog:public:usd:v3:first")) ??
                                 "null",
                         );
                         assert.equal(
@@ -364,7 +364,7 @@ async function main() {
                         assert.deepEqual(
                             JSON.parse(
                                 (await cache.get(
-                                    "catalog:public:usd:v2:first",
+                                    "catalog:public:usd:v3:first",
                                 )) ?? "null",
                             ),
                             cached,

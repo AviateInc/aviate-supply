@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { listAddresses } from "@/lib/addresses";
 import { currentAccount } from "@/lib/auth/session";
 import { cartProducts } from "@/lib/catalog";
-import { priceCart } from "@/lib/cart";
+import { cartIssues, priceCart } from "@/lib/cart";
 import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 import { punchoutSession } from "@/lib/punchout";
 import { readSavedCart } from "@/lib/saved-cart";
@@ -40,7 +40,7 @@ export default async function Checkout({
         scope,
     );
     const subtotalCents =
-        cart.items.length && products.length === cart.items.length
+        cart.items.length && !cartIssues(cart.items, products).length
             ? priceCart(cart.items, products).subtotalCents
             : null;
 

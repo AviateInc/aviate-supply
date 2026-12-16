@@ -10,7 +10,57 @@ export type Product = {
     art: string;
     color: string;
     description: string;
+    subcategory?: string;
+    partNumber?: string;
+    availability?: "in-stock" | "out-of-stock" | "backorder";
+    packSize?: number;
+    minimumOrder?: number;
+    orderMultiple?: number;
+    priceUpdatedAt?: string;
+    details?: {
+        imageUrl?: string;
+        specifications?: Record<string, string>;
+        documents?: { name: string; url: string }[];
+        certifications?: string[];
+        shippingRestrictions?: string;
+        leadTime?: string;
+        availabilityUpdatedAt?: string;
+    };
 };
+
+export const availabilityLabels = {
+    "in-stock": "In stock",
+    "out-of-stock": "Out of stock",
+    backorder: "Backorder",
+};
+
+export function quantityAllowed(product: Product, quantity: number) {
+    return (
+        Number.isInteger(quantity) &&
+        quantity >= (product.minimumOrder ?? 1) &&
+        quantity <= 999 &&
+        quantity % (product.orderMultiple ?? 1) === 0
+    );
+}
+
+export function nextQuantity(product: Product, current = 0) {
+    const multiple = product.orderMultiple ?? 1;
+    return current
+        ? Math.ceil((current + 1) / multiple) * multiple
+        : Math.ceil((product.minimumOrder ?? 1) / multiple) * multiple;
+}
+
+export function canPurchase(product: Product) {
+    return (
+        product.availability !== "out-of-stock" &&
+        product.availability !== "backorder" &&
+        nextQuantity(product) <= 999
+    );
+}
+
+export function quantityRule(product: Product) {
+    return `Minimum ${product.minimumOrder ?? 1}, increments of ${product.orderMultiple ?? 1} ${product.unit} (maximum 999).`;
+}
 
 // Illustrative merchandising fixtures. Never submit these SKUs to a supplier.
 export const demoProducts: Product[] = [
@@ -18,6 +68,7 @@ export const demoProducts: Product[] = [
         id: "safety-glasses",
         sku: "DEMO-GR-001",
         name: "Clear-view safety glasses",
+        subcategory: "Eye protection",
         brand: "WORKPLACE SAFETY",
         supplier: "Grainger",
         category: "Safety & PPE",
@@ -32,6 +83,7 @@ export const demoProducts: Product[] = [
         id: "cordless-drill",
         sku: "DEMO-GR-002",
         name: "20V cordless drill kit",
+        subcategory: "Power tools",
         brand: "TOOLS & EQUIPMENT",
         supplier: "Grainger",
         category: "Tools & equipment",
@@ -46,6 +98,7 @@ export const demoProducts: Product[] = [
         id: "copy-paper",
         sku: "DEMO-ST-001",
         name: "Multipurpose copy paper",
+        subcategory: "Paper",
         brand: "OFFICE ESSENTIALS",
         supplier: "Staples",
         category: "Office supplies",
@@ -60,6 +113,7 @@ export const demoProducts: Product[] = [
         id: "work-gloves",
         sku: "DEMO-GR-003",
         name: "General purpose work gloves",
+        subcategory: "Hand protection",
         brand: "WORKPLACE SAFETY",
         supplier: "Grainger",
         category: "Safety & PPE",
@@ -74,6 +128,7 @@ export const demoProducts: Product[] = [
         id: "cleaner",
         sku: "DEMO-ST-002",
         name: "All-purpose surface cleaner",
+        subcategory: "Cleaning supplies",
         brand: "FACILITY CARE",
         supplier: "Staples",
         category: "Janitorial & facility",
@@ -88,6 +143,7 @@ export const demoProducts: Product[] = [
         id: "desk-kit",
         sku: "DEMO-ST-003",
         name: "Everyday desk essentials",
+        subcategory: "Desk supplies",
         brand: "OFFICE ESSENTIALS",
         supplier: "Staples",
         category: "Office supplies",
@@ -102,6 +158,7 @@ export const demoProducts: Product[] = [
         id: "toolbox",
         sku: "DEMO-GR-004",
         name: "Heavy-duty tool storage",
+        subcategory: "Tool storage",
         brand: "TOOLS & EQUIPMENT",
         supplier: "Grainger",
         category: "Tools & equipment",
@@ -116,6 +173,7 @@ export const demoProducts: Product[] = [
         id: "led-light",
         sku: "DEMO-GR-005",
         name: "Portable LED work light",
+        subcategory: "Work lights",
         brand: "FACILITY ESSENTIALS",
         supplier: "Grainger",
         category: "Electrical & lighting",

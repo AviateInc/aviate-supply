@@ -7,6 +7,7 @@ import {
 } from "@/lib/organization-pricing";
 import { punchoutSession } from "@/lib/punchout";
 import { cartProducts } from "@/lib/catalog";
+import { cartIssues } from "@/lib/cart";
 import {
     readSavedCart,
     changeSavedCart,
@@ -23,9 +24,7 @@ async function present(cart: SavedCart, pricing: OrganizationPricing | null) {
         cart.items.map((line) => line.id),
         pricing,
     );
-    const unavailable = cart.items
-        .filter((line) => !products.some((product) => product.id === line.id))
-        .map((line) => line.id);
+    const unavailable = cartIssues(cart.items, products).map((line) => line.id);
     const subtotalCents = unavailable.length
         ? null
         : cart.items.reduce(

@@ -62,7 +62,12 @@ export function demoCatalogPage(
             (filters.category === allCategories ||
                 product.category === filters.category) &&
             (filters.supplier === allSuppliers ||
-                product.supplier === filters.supplier),
+                product.supplier === filters.supplier) &&
+            (!filters.subcategory ||
+                filters.subcategory === product.subcategory) &&
+            (!filters.brand || filters.brand === product.brand) &&
+            (!filters.availability ||
+                filters.availability === product.availability),
     );
     const variantSearch = /^(demo-(?:gr|st)-\d{3})-v(\d{0,6})$/i.exec(
         filters.q,
@@ -86,7 +91,7 @@ export function demoCatalogPage(
         }
         matching = templates.filter((product) => {
             const text =
-                `${product.name} ${product.sku} ${product.brand} ${product.category} ${product.supplier}`.toLowerCase();
+                `${product.name} ${product.sku} ${product.brand} ${product.category} ${product.subcategory ?? ""} ${product.supplier}`.toLowerCase();
             return terms.every((term) => text.includes(term));
         });
     }

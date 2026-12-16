@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { currentAccount } from "@/lib/auth/session";
 import { cartProducts } from "@/lib/catalog";
-import { cartSchema, priceCart } from "@/lib/cart";
+import { cartIssues, cartSchema, priceCart } from "@/lib/cart";
 import { readBody, sameOrigin } from "@/lib/http";
 import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
             input.items.map(({ id }) => id),
             scope,
         );
-        if (products.length !== input.items.length)
+        if (cartIssues(input.items, products).length)
             return Response.json(
                 { error: "One or more cart items are unavailable." },
                 { status: 409, headers },

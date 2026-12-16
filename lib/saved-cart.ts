@@ -3,7 +3,12 @@ import { z } from "zod";
 import { db } from "./db";
 import { AccessDenied } from "./auth/permissions";
 import type { AccountSession, AuthDatabase } from "./auth/session";
-import type { Product } from "./products";
+import {
+    canPurchase,
+    quantityAllowed,
+    quantityRule,
+    type Product,
+} from "./products";
 import { cartLinesSchema, type CartLine } from "./cart-lines";
 
 export type CatalogMode = "demo" | "live";
@@ -21,6 +26,7 @@ export const savedCartCommand = z.discriminatedUnion("action", [
             catalogMode: z.enum(["demo", "live"]),
             revision: z.number().int().nonnegative(),
             items: cartLinesSchema,
+            saveForLater: z.string().min(1).max(100).optional(),
         })
         .strict(),
     z
@@ -171,38 +177,44 @@ export async function changeSavedCart(
         }
 
         for (const line of items) {
+            const product = products.find(({ id }) => id === line.id);
+            const oldQuantity =
+                previous.find(({ id }) => id === line.id)?.quantity ?? 0;
             if (
-                !products.some((product) => product.id === line.id) &&
-                line.quantity >
-                    (previous.find((old) => old.id === line.id)?.quantity ?? 0)
+                (!product || !canPurchase(product)) &&
+                line.quantity > oldQuantity
             )
                 throw new CartConflict(
                     "An item is unavailable. Refresh the catalog and review your cart.",
                 );
+            if (
+                product &&
+                canPurchase(product) &&
+                line.quantity !== oldQuantity &&
+                !quantityAllowed(product, line.quantity)
+            )
+                throw new CartConflict(
+                    `Check the quantity for ${product.name}. ${quantityRule(product)}`,
+                );
         }
         items = [...items].sort((a, b) => a.id.localeCompare(b.id));
 
-        if (JSON.stringify(items) !== JSON.stringify(previous)) {
-            await client.query(
-                "DELETE FROM account_cart_items WHERE user_id=$1 AND catalog_mode=$2",
-                [session.user.id, mode],
-            );
-
-            if (items.length)
-                await client.query(
-                    "INSERT INTO account_cart_items(user_id,catalog_mode,product_id,quantity) SELECT $1,$2,unnest($3::text[]),unnest($4::integer[])",
-                    [
-                        session.user.id,
-                        mode,
-                        items.map((line) => line.id),
-                        items.map((line) => line.quantity),
-                    ],
+        if (command.action === "replace" && command.saveForLater) {
+            const line = previous.find(({ id }) => id === command.saveForLater);
+            if (!line || items.some(({ id }) => id === line.id))
+                throw new CartConflict(
+                    "Review the item you want to save for later.",
                 );
-            const updated = await client.query(
-                "UPDATE account_carts SET revision=revision+1,updated_at=now() WHERE user_id=$1 AND catalog_mode=$2 RETURNING revision",
-                [session.user.id, mode],
+            await writeSavedProduct(client, session.user.id, mode, line);
+        }
+
+        if (JSON.stringify(items) !== JSON.stringify(previous)) {
+            revision = await replaceSavedItems(
+                client,
+                session.user.id,
+                mode,
+                items,
             );
-            revision = updated.rows[0].revision;
         }
 
         if (command.action === "merge")
@@ -218,4 +230,46 @@ export async function changeSavedCart(
     } finally {
         client.release();
     }
+}
+
+// The caller must hold the account cart's write lock.
+export async function replaceSavedItems(
+    client: Pick<AuthDatabase, "query">,
+    ownerId: string,
+    mode: CatalogMode,
+    items: CartLine[],
+) {
+    await client.query(
+        "DELETE FROM account_cart_items WHERE user_id=$1 AND catalog_mode=$2",
+        [ownerId, mode],
+    );
+    if (items.length)
+        await client.query(
+            "INSERT INTO account_cart_items(user_id,catalog_mode,product_id,quantity) SELECT $1,$2,unnest($3::text[]),unnest($4::integer[])",
+            [
+                ownerId,
+                mode,
+                items.map(({ id }) => id),
+                items.map(({ quantity }) => quantity),
+            ],
+        );
+    const updated = await client.query<{ revision: number }>(
+        "UPDATE account_carts SET revision=revision+1,updated_at=now() WHERE user_id=$1 AND catalog_mode=$2 RETURNING revision",
+        [ownerId, mode],
+    );
+    return updated.rows[0].revision;
+}
+
+export async function writeSavedProduct(
+    client: Pick<AuthDatabase, "query">,
+    ownerId: string,
+    mode: CatalogMode,
+    line: CartLine,
+) {
+    await client.query(
+        `INSERT INTO account_saved_products(user_id,catalog_mode,product_id,quantity)
+         VALUES ($1,$2,$3,$4) ON CONFLICT (user_id,catalog_mode,product_id)
+         DO UPDATE SET quantity=EXCLUDED.quantity,saved_at=now()`,
+        [ownerId, mode, line.id, line.quantity],
+    );
 }

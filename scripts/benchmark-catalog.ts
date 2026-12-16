@@ -51,6 +51,7 @@ async function seed(database: Pool) {
         "011-catalog-browsing.sql",
         "012-catalog-search-document.sql",
         "013-catalog-price-search.sql",
+        "018-shopping-catalog.sql",
     ]) {
         await database.query(
             await readFile(new URL(`db/${migration}`, root), "utf8"),

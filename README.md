@@ -4,10 +4,10 @@ An independent Next.js / Node.js eCommerce platform with PostgreSQL, Redis and D
 
 ## Implemented
 
-- Responsive storefront with eight clearly labeled sample products, original product illustrations, search, supplier/category filters, price sorting and product details.
-- Persistent browser cart, quantity editing and server-priced **demo checkout**. No payment, durable order or supplier transaction occurs.
+- Responsive storefront with two million clearly labeled sample listings based on eight designs, server-side search and pagination, category and supplier browsing, price sorting, and product details.
+- Persistent guest and account carts, quick ordering, bulk item review, comparison, saved products and versioned cart quotes. Checkout can create sandbox orders when enabled. [Customer shopping](docs/shopping.md)
 - PostgreSQL schema for catalog, organizations, supplier sync runs, punchout sessions and immutable order-line snapshots; checksum-protected transactional migration runner.
-- Public-catalog Redis cache with a 60-second TTL and PostgreSQL fallback. Customer-specific prices must use separate scoped keys; they are not implemented.
+- Public-catalog Redis cache with a 60-second TTL and PostgreSQL fallback. Public eligibility and price are rechecked against PostgreSQL. Organization prices use database membership checks.
 - Disabled-by-default **cXML sandbox**: buyer identity/secret verification, exact HTTPS return allowlists, hashed session tokens, one-time launch, expiry, XML escaping, bounded request bodies and cart return. Multiple buyer profiles supported.
 - Supplier adapter contract and explicit Grainger API / Staples cXML integration requirements. Supplier network calls are not implemented without approved specifications.
 

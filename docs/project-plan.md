@@ -124,17 +124,19 @@ Customers can reopen a sandbox order from their checkout receipt or the Your Ord
 ## 2. Customer shopping experience — P1
 
 - [ ] SHOP-01: Build real category/subcategory navigation and supplier/brand landing pages backed by approved catalog content.
-- [ ] SHOP-02: Replace the initial client-side catalog slice with server-side search, pagination, indexed filtering, sorting and useful no-result suggestions.
-- [ ] SHOP-03: Support SKU/part-number search, relevant product attributes, unit/pack information and availability filters.
+- [x] SHOP-02: Replace the initial client-side catalog slice with server-side search, pagination, indexed filtering, sorting and useful no-result suggestions.
+- [x] SHOP-03: Support SKU/part-number search, relevant product attributes, unit/pack information and availability filters.
 - [ ] SHOP-04: Publish complete product pages with approved images, specifications, documents, variants, pack sizes and certifications where supplied and verified.
-- [ ] SHOP-05: Add product comparison and customer shopping/saved lists.
-- [ ] SHOP-06: Show the correct public or organization/contract price and purchasing eligibility; protect supplier cost and margin data.
+- [x] SHOP-05: Add product comparison and customer shopping/saved lists.
+- [x] SHOP-06: Show the correct public or organization/contract price and purchasing eligibility; protect supplier cost and margin data.
 - [ ] SHOP-07: Display supplier-backed availability, estimated lead times, shipping restrictions and price freshness without inventing stock or delivery promises.
-- [ ] SHOP-08: Persist authenticated carts in PostgreSQL and define guest-cart merge behavior at sign-in.
-- [ ] SHOP-09: Support quantity/pack validation, removal, save-for-later and clear out-of-stock/substitution handling.
-- [ ] SHOP-10: Provide quick ordering by SKU and an upload/review flow for bulk item lists.
-- [ ] SHOP-11: Support quote requests for eligible carts, with versioned pricing, expiry and conversion rules.
+- [x] SHOP-08: Persist authenticated carts in PostgreSQL and define guest-cart merge behavior at sign-in.
+- [x] SHOP-09: Support quantity/pack validation, removal, save-for-later and clear out-of-stock/substitution handling.
+- [x] SHOP-10: Provide quick ordering by SKU and an upload/review flow for bulk item lists.
+- [x] SHOP-11: Support quote requests for eligible carts, with versioned pricing, expiry and conversion rules.
 - [ ] SHOP-12: Finish responsive, keyboard, focus, screen-reader and light/dark acceptance for shopping and cart flows.
+
+Category, subcategory, supplier and brand navigation, product fields and availability displays were exercised with synthetic catalog rows. SHOP-01, SHOP-04 and SHOP-07 remain open until Grainger and Staples grant access to approved content and supply availability, lead times, restrictions and pricing timestamps. Chromium verified desktop, a 320 px mobile viewport, keyboard navigation, dialog focus and light/dark persistence. SHOP-12 still requires hands-on screen-reader acceptance. [Shopping behavior and verification](shopping.md)
 
 **Shopping acceptance:** customers can find actual approved products, see their permitted prices and build a valid durable cart across devices/sessions.
 

@@ -5,7 +5,7 @@ import { AccessDenied } from "@/lib/auth/permissions";
 import { currentAccount } from "@/lib/auth/session";
 import { authSettings } from "@/lib/auth/settings";
 import { cartProducts } from "@/lib/catalog";
-import { priceCart } from "@/lib/cart";
+import { cartIssues, priceCart } from "@/lib/cart";
 import { readBody, sameOrigin } from "@/lib/http";
 import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 import { punchoutSession } from "@/lib/punchout";
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
             cart.items.map(({ id }) => id),
             scope,
         );
-        if (products.length !== cart.items.length)
+        if (cartIssues(cart.items, products).length)
             return failure(
                 "One or more items are unavailable. Review your saved cart.",
                 409,

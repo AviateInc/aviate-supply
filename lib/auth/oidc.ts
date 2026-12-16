@@ -1,13 +1,13 @@
 import * as oidc from "openid-client";
 import { z } from "zod";
 import type { AuthSettings } from "./settings";
-import { safeReturnTo, authReturnPaths } from "./settings";
+import { safeReturnTo } from "./settings";
 
 const flowSchema = z.object({
     state: z.string(),
     nonce: z.string(),
     verifier: z.string(),
-    returnTo: z.enum(authReturnPaths),
+    returnTo: z.string().refine((path) => safeReturnTo(path) === path),
 });
 
 export type AuthFlow = z.infer<typeof flowSchema>;
