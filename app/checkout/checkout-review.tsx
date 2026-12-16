@@ -205,7 +205,16 @@ export default function CheckoutReview({
             <section className="account-intro">
                 <h1>{sandbox ? "Sandbox checkout" : "Checkout review"}</h1>
                 <p>Buying for {organizationName ?? "your personal account"}</p>
-                <Link href={catalog}>Back to storefront</Link>
+                <div className="shopping-links">
+                    <Link href={catalog}>Back to storefront</Link>
+                    {organization !== "public" && (
+                        <Link
+                            href={`/account/organizations/${organization}/purchasing`}
+                        >
+                            Organization purchasing
+                        </Link>
+                    )}
+                </div>
             </section>
             {error && (
                 <p className="error" role="alert">

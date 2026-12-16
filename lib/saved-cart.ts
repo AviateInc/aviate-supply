@@ -41,6 +41,29 @@ export const savedCartCommand = z.discriminatedUnion("action", [
 ]);
 
 export class CartConflict extends Error {}
+
+export async function readLockedCart(
+    client: Pick<AuthDatabase, "query">,
+    ownerId: string,
+    mode: CatalogMode,
+): Promise<SavedCart> {
+    const {
+        rows: [cart],
+    } = await client.query<{ revision: number }>(
+        "SELECT revision FROM account_carts WHERE user_id=$1 AND catalog_mode=$2 FOR SHARE",
+        [ownerId, mode],
+    );
+    const items = cart
+        ? (
+              await client.query<CartLine>(
+                  "SELECT product_id AS id,quantity FROM account_cart_items WHERE user_id=$1 AND catalog_mode=$2 ORDER BY product_id",
+                  [ownerId, mode],
+              )
+          ).rows
+        : [];
+    return { ownerId, revision: cart?.revision ?? 0, items };
+}
+
 export async function readSavedCart(
     session: AccountSession | null,
     mode: CatalogMode,
@@ -57,25 +80,10 @@ export async function readSavedCart(
         );
         if (!actor.rows.length) throw new AccessDenied();
 
-        const saved = await client.query(
-            "SELECT revision FROM account_carts WHERE user_id=$1 AND catalog_mode=$2 FOR SHARE",
-            [session.user.id, mode],
-        );
-        const items = saved.rows.length
-            ? ((
-                  await client.query(
-                      "SELECT product_id AS id,quantity FROM account_cart_items WHERE user_id=$1 AND catalog_mode=$2 ORDER BY product_id",
-                      [session.user.id, mode],
-                  )
-              ).rows as CartLine[])
-            : [];
+        const cart = await readLockedCart(client, session.user.id, mode);
         await client.query("COMMIT");
 
-        return {
-            ownerId: session.user.id,
-            revision: saved.rows[0]?.revision ?? 0,
-            items,
-        };
+        return cart;
     } catch (error) {
         await client.query("ROLLBACK");
         throw error;

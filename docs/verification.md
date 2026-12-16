@@ -43,6 +43,8 @@ npm run test:auth-browser
 
 The browser runner generated the MFA codes for the fixtures and removed the temporary accounts from Keycloak and the app database. Physical-phone QR enrollment and the full cross-browser and accessibility review remain open.
 
+A follow-up used the **Manage security settings** link from Your Account in the running Compose stack. After signing in to the Keycloak account console with a disposable account and a fresh TOTP code, Chromium verified that **Device activity** showed the current session and **Signing in** showed the enrolled authenticator.
+
 ## CI and migration history verification — 2026-12-11
 
 - The local CI commands passed lint, formatting, type checking, all 50 tests, the production build, and the standalone authentication checks.

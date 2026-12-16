@@ -2735,6 +2735,64 @@ body,
 .cart-shopping-links {
     margin: 0 18px 10px;
 }
+.purchasing-card {
+    margin-block: 20px;
+    overflow-wrap: anywhere;
+}
+.purchasing-card :where(a:not(.button), summary),
+.purchasing-link {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+.purchasing-card summary {
+    cursor: pointer;
+    padding-block: 6px;
+}
+.purchasing-fields {
+    min-width: 0;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+    max-width: 40rem;
+}
+.purchasing-fields select {
+    max-width: 100%;
+    background: var(--surface);
+    color: var(--ink);
+    padding: 8px;
+    border: 1px solid var(--muted);
+    border-radius: 4px;
+}
+.purchasing-fields button {
+    justify-self: start;
+}
+.purchasing-fields .purchase-checkbox {
+    display: flex;
+    align-items: center;
+}
+.purchase-checkbox input {
+    width: auto;
+}
+.purchasing-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+    gap: 12px;
+}
+.purchasing-metrics > div {
+    padding: 12px;
+    border: 1px solid var(--line);
+    background: var(--surface-soft);
+}
+.purchasing-metrics dd {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: bold;
+}
+.purchase-note {
+    white-space: pre-wrap;
+}
 @media (max-width: 640px) {
     .shopping-product {
         grid-template-columns: minmax(0, 1fr);

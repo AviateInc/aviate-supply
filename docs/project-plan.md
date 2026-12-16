@@ -92,7 +92,7 @@ Signed-in buyers can select saved shipping and billing addresses and review thei
 
 ## Customer order history checkpoint
 
-Customers can reopen a sandbox order from their checkout receipt or the Your Orders page. The list supports search, order-status filters, inclusive Pacific Time date ranges and pagination. Order details show saved line prices, simulated split packages and tracking for each supplier. Customers can review current prices and availability and save reorder quantities to their cart. Access follows the original purchaser account. This advances CUST-01, CUST-02 and CUST-03. Live supplier tracking remains open.
+Customers can reopen a sandbox order from their checkout receipt or the Your Orders page. The list supports search, order-status filters, inclusive Pacific Time date ranges and pagination. Order details show saved line prices, simulated split packages and tracking for each supplier. Customers can review current prices and availability and save reorder quantities to their cart. Access follows the original purchaser account. This completes CUST-02 for the orders the application currently accepts. CUST-01 still needs an account overview fed by customer records, and CUST-03 still needs live supplier tracking. [Order history verification](verification.md#customer-order-history--2026-12-15)
 
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
@@ -158,7 +158,7 @@ Category, subcategory, supplier and brand navigation, product fields and availab
 ## 4. Customer dashboard: Your Account — P1
 
 - [ ] CUST-01: Account overview with recent orders, open shipments, quotes, returns and notifications.
-- [ ] CUST-02: Your Orders with search, date/status filters, line detail and reorder actions using current prices/availability.
+- [x] CUST-02: Your Orders with search, date/status filters, line detail and reorder actions using current prices/availability.
 - [ ] CUST-03: Shipment tracking with split packages, supplier tracking references and delivery status.
 - [ ] CUST-04: Downloadable invoices, receipts, credit notes and order/quote documents, protected by record ownership.
 - [ ] CUST-05: Shipping/billing addresses and contact preferences.
@@ -167,22 +167,28 @@ Category, subcategory, supplier and brand navigation, product fields and availab
 - [ ] CUST-08: Quote requests, versioned quote review, acceptance/expiry and eligible conversion to order.
 - [ ] CUST-09: Return/refund requests, cancellation eligibility and progress tracking.
 - [ ] CUST-10: Support requests linked to orders and account notifications with delivery/preferences controls.
-- [ ] CUST-11: Security/account settings linked to Keycloak, including active sessions and available MFA controls.
+- [x] CUST-11: Security/account settings linked to Keycloak, including active sessions and available MFA controls. [Browser verification](verification.md#browser-sign-in-verification--2026-12-11)
+
+Customers can already manage shipping and billing addresses, save products to a private list and request versioned cart quotes. CUST-05 still needs contact preferences. CUST-07 still needs frequently ordered items and permission-scoped shared lists. CUST-08 still needs quote acceptance and conversion tied to the resulting order. [Address book](address-book.md) · [Shopping and quotes](shopping.md)
 
 **Customer dashboard acceptance:** each customer sees only permitted account records and can complete each displayed action; links and dashboard metrics use real data.
 
 ## 5. Organization purchasing dashboard — P1
 
-- [ ] ORG-01: Organization overview with open requisitions, approvals, orders, spend and exceptions.
-- [ ] ORG-02: Invite/remove members, assign permitted purchasing roles and maintain departments, locations and cost centers.
-- [ ] ORG-03: Configure purchasing limits and approval routing; enforce designated approvers and prevent prohibited self-approval.
-- [ ] ORG-04: Requisition review with immutable submitted versions and an audit trail of approvals/rejections.
+- [x] ORG-01: Organization overview with open requisitions, approvals, orders, spend and exceptions.
+- [x] ORG-02: Invite/remove members, assign permitted purchasing roles and maintain departments, locations and cost centers.
+- [x] ORG-03: Configure purchasing limits and approval routing; enforce designated approvers and prevent prohibited self-approval.
+- [x] ORG-04: Requisition review with immutable submitted versions and an audit trail of approvals/rejections.
 - [ ] ORG-05: Organization/contract-specific catalogs, pricing, approved products and purchasing restrictions.
 - [ ] ORG-06: Shared lists, bulk/repeat ordering, quote requests and approved billing/shipping destinations.
 - [ ] ORG-07: PO number validation, account terms and invoice/document access for permitted roles.
-- [ ] ORG-08: Spend reports and authorized exports by department, user, supplier, category and period.
+- [x] ORG-08: Spend reports and authorized exports by department, user, supplier, category and period.
 - [ ] ORG-09: Punchout session/cart-return visibility and actionable procurement exceptions.
-- [ ] ORG-10: Verify organization administrators cannot grant platform-wide privileges or access another organization's data.
+- [x] ORG-10: Verify organization administrators cannot grant platform-wide privileges or access another organization's data.
+
+The purchasing workspace covers internal requisitions and recorded sandbox orders. Each organization can set a merchandise subtotal limit and a default approver. A configured policy requires an unused approval for the exact cart at checkout, and a confirmed sandbox order records which requisition it used. Overview order figures and spend exports use sandbox merchandise amounts. [Purchasing behavior and verification](organization-purchasing.md)
+
+ORG-05 still needs approved-product allowlists and broader catalog restrictions. ORG-06 still needs shared lists and approved billing and shipping destinations. ORG-07 still needs PO validation, account terms and access to invoices and documents. ORG-09 still needs an organization-scoped view of punchout activity and exception handling.
 
 **Organization acceptance:** a buyer can submit a requisition, an authorized approver can decide it, and financial/catalog data stays isolated by organization.
 

@@ -8,6 +8,7 @@ import { cartSchema, priceCart } from "./cart";
 import { db } from "./db";
 import { demoProductsById } from "./demo-catalog";
 import type { Product } from "./products";
+import { organizationOrderApproval } from "./organization-order-approval";
 
 const orderCommand = z
     .object({
@@ -31,6 +32,7 @@ const checkoutReview = orderCommand.extend({
     cartRevision: z.number().int().nonnegative(),
     organizationId: z.uuid().nullable(),
     priceHash: z.string().regex(/^[a-f0-9]{64}$/),
+    requisitionId: z.uuid().optional(),
     billingAddress: billingSelection.optional(),
 });
 const reviewPurpose = "sandbox-checkout-review";
@@ -124,6 +126,7 @@ async function persistSandboxOrder(
         cartRevision: number;
         organizationId: string | null;
         priceHash: string;
+        requisitionId?: string;
         expired: boolean;
         billingAddress?: z.infer<typeof billingSelection>;
     },
@@ -150,6 +153,9 @@ async function persistSandboxOrder(
                           checkout.cartRevision,
                           checkout.organizationId,
                           checkout.priceHash,
+                          ...(checkout.requisitionId
+                              ? [checkout.requisitionId]
+                              : []),
                           ...(checkout.billingAddress
                               ? [
                                     checkout.billingAddress.id,
@@ -212,6 +218,11 @@ async function persistSandboxOrder(
                     "Review your billing address before confirming this order.",
                 );
             if (checkout.organizationId) {
+                // Purchasing changes and member administration take the exclusive organization lock.
+                await client.query(
+                    "SELECT id FROM organizations WHERE id=$1 FOR SHARE",
+                    [checkout.organizationId],
+                );
                 const membership = await client.query(
                     `SELECT 1 FROM organization_memberships
                      WHERE user_id=$1 AND organization_id=$2 AND role='buyer' FOR SHARE`,
@@ -220,6 +231,22 @@ async function persistSandboxOrder(
                 if (!membership.rowCount)
                     throw new SandboxOrderConflict(
                         "Your buying organization changed. Review your cart again.",
+                    );
+                const approval = await organizationOrderApproval(
+                    client,
+                    checkout.organizationId,
+                    session.user.id,
+                    "demo",
+                    checkout.priceHash,
+                    checkout.requisitionId,
+                );
+                if (
+                    approval.required &&
+                    (!checkout.requisitionId ||
+                        approval.id !== checkout.requisitionId)
+                )
+                    throw new SandboxOrderConflict(
+                        "This buying organization requires an unused approved requisition for the current cart. Review your purchasing workspace.",
                     );
             }
             const saved = await client.query<{ revision: number }>(
@@ -285,6 +312,11 @@ async function persistSandboxOrder(
             ],
         );
         const orderId = order.rows[0].id;
+        if (checkout?.requisitionId)
+            await client.query(
+                "INSERT INTO organization_requisition_orders(requisition_id,order_id) VALUES($1,$2)",
+                [checkout.requisitionId, orderId],
+            );
         await client.query(
             `INSERT INTO sandbox_order_details(order_id,user_id,request_id,request_hash,shipping_snapshot,billing_snapshot)
              VALUES ($1,$2,$3,$4,$5,$6)`,

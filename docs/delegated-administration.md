@@ -18,4 +18,4 @@ Delegated invitation records retain their issuing authority type. Acceptance/pre
 
 PostgreSQL tests cover own-organization changes, forged session membership, another organization's existing ID, role escalation, lost/disabled authority, stale invitations, automatic revocation and restoration. Real Keycloak/MFA tests exercise a disposable user without staff roles, verify their account-page controls, and reject staff API access, administrator grants and another organization ID. Test fixtures are removed afterward.
 
-Departments, cost centers, purchasing limits, approval routing, complete member pagination, SMTP, identity onboarding, recovery policies, visual/mobile acceptance and production deployment remain separate roadmap work.
+Departments, locations, cost centers, purchasing limits and approval routing are managed in the [organization purchasing workspace](organization-purchasing.md). Complete member pagination, SMTP, identity onboarding, recovery policies and production deployment remain open.

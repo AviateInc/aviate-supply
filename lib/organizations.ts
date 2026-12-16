@@ -42,7 +42,7 @@ export async function businessAccount(
 
     // Recheck the acting user's membership in SQL; do not trust a supplied organization or cached membership.
     const result = await (database ?? db()).query(
-        "SELECT o.id,o.name,o.kind,array_agg(m.role ORDER BY m.role) AS roles FROM organizations o JOIN organization_memberships m ON m.organization_id=o.id JOIN app_users u ON u.id=m.user_id WHERE o.id=$1 AND m.user_id=$2 AND u.disabled_at IS NULL GROUP BY o.id",
+        "SELECT o.id,o.name,o.kind,array_agg(m.role ORDER BY m.role) AS roles FROM organizations o JOIN organization_memberships m ON m.organization_id=o.id JOIN app_users u ON u.id=m.user_id WHERE o.id=$1 AND m.user_id=$2 AND u.disabled_at IS NULL AND u.email_verified GROUP BY o.id",
         [organizationId, session.user.id],
     );
 
@@ -64,7 +64,7 @@ export async function businessAccount(
 
     if (organization.roles.includes("organization-admin")) {
         const people = await (database ?? db()).query(
-            "SELECT u.id,u.display_name AS name,u.email,array_agg(m.role ORDER BY m.role) AS roles FROM organization_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.organization_id=$1 AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN app_users a ON a.id=actor.user_id WHERE actor.organization_id=m.organization_id AND actor.user_id=$2 AND actor.role='organization-admin' AND a.disabled_at IS NULL) GROUP BY u.id ORDER BY u.display_name,u.id LIMIT 101",
+            "SELECT u.id,u.display_name AS name,u.email,array_agg(m.role ORDER BY m.role) AS roles FROM organization_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.organization_id=$1 AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN app_users a ON a.id=actor.user_id WHERE actor.organization_id=m.organization_id AND actor.user_id=$2 AND actor.role='organization-admin' AND a.disabled_at IS NULL AND a.email_verified) GROUP BY u.id ORDER BY u.display_name,u.id LIMIT 101",
             [organizationId, session.user.id],
         );
         members = people.rows;

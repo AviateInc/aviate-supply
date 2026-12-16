@@ -98,7 +98,7 @@ test("organization queries enforce live membership, hide other tenants and restr
 
         const user = account();
         await pg.query(
-            "INSERT INTO app_users(id,issuer,subject,email,display_name) VALUES ($1,'fixture','one','one@example.invalid','One')",
+            "INSERT INTO app_users(id,issuer,subject,email,display_name,email_verified) VALUES ($1,'fixture','one','one@example.invalid','One',true)",
             [user.user.id],
         );
         const first = (
@@ -178,6 +178,12 @@ test("organization queries enforce live membership, hide other tenants and restr
             AccessDenied,
         );
         await pg.query("UPDATE app_users SET disabled_at=NULL");
+        await pg.query("UPDATE app_users SET email_verified=false");
+        await assert.rejects(
+            () => businessAccount(user, first, database),
+            AccessDenied,
+        );
+        await pg.query("UPDATE app_users SET email_verified=true");
         await pg.query("DELETE FROM organization_memberships");
         await assert.rejects(
             () => businessAccount(user, first, database),

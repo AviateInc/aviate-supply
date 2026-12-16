@@ -6,6 +6,8 @@ import { currentAccount } from "@/lib/auth/session";
 import { authSettings } from "@/lib/auth/settings";
 import { cartProducts } from "@/lib/catalog";
 import { cartIssues, priceCart } from "@/lib/cart";
+import { db } from "@/lib/db";
+import { organizationOrderApproval } from "@/lib/organization-order-approval";
 import { readBody, sameOrigin } from "@/lib/http";
 import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 import { punchoutSession } from "@/lib/punchout";
@@ -106,6 +108,21 @@ export async function POST(request: Request) {
                 409,
             );
         const { lines, subtotalCents } = priceCart(cart.items, products);
+        const priceHash = checkoutPriceHash(lines);
+        const approval =
+            scope &&
+            (await organizationOrderApproval(
+                db(),
+                scope.organizationId,
+                session.user.id,
+                sandbox ? "demo" : "live",
+                priceHash,
+            ));
+        if (approval && approval.required && !approval.id)
+            return failure(
+                "This buying organization requires an unused approved requisition for the current cart. Review your purchasing workspace.",
+                409,
+            );
 
         const reviewToken = sandbox
             ? await sealSandboxReview(
@@ -122,7 +139,10 @@ export async function POST(request: Request) {
                       cartRevision: cart.revision,
                       items: cart.items,
                       expectedSubtotalCents: subtotalCents,
-                      priceHash: checkoutPriceHash(lines),
+                      priceHash,
+                      requisitionId: approval
+                          ? (approval.id ?? undefined)
+                          : undefined,
                   },
                   authSettings()!.secret,
               )

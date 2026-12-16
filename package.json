@@ -24,6 +24,7 @@
         "test:organization-pricing": "tsx scripts/benchmark-organization-pricing.ts",
         "test:checkout": "tsx scripts/check-checkout.ts",
         "test:shopping": "tsx scripts/check-shopping.ts",
+        "test:organization-purchasing": "tsx scripts/check-organization-purchasing.ts",
         "auth:check": "tsx scripts/check-auth.ts",
         "auth:cleanup": "tsx scripts/cleanup-auth.ts",
         "test:keycloak": "node scripts/verify-keycloak.mjs",

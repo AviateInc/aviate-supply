@@ -53,6 +53,19 @@ export default async function Organization({
                     .
                 </p>
             </section>
+            <section className="account-card">
+                <h2>Purchasing workspace</h2>
+                <p>
+                    Review requisitions, approvals, and purchasing activity for
+                    this organization.
+                </p>
+                <Link
+                    className="button navy"
+                    href={`/account/organizations/${result.organization.id}/purchasing`}
+                >
+                    Open purchasing workspace
+                </Link>
+            </section>
 
             {invitationData && (
                 <>
