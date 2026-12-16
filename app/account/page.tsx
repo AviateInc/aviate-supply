@@ -12,6 +12,7 @@ import { currentAccount } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { authSettings } from "@/lib/auth/settings";
 import AccountActivity from "./account-activity";
+import { staffNavigation } from "@/lib/staff-navigation";
 
 export const metadata = { title: "Your account | Aviate Supply" };
 export const dynamic = "force-dynamic";
@@ -44,7 +45,7 @@ export default async function Account() {
     const settings = authSettings()!;
 
     return (
-        <AccountFrame>
+        <AccountFrame staffNavigation={staffNavigation(session)}>
             <section className="account-intro">
                 <span className="eyebrow dark">YOUR ACCOUNT</span>
                 <h1>Welcome, {session.user.name}.</h1>

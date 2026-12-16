@@ -10,6 +10,7 @@ An independent Next.js / Node.js eCommerce platform with PostgreSQL, Redis and D
 - Public-catalog Redis cache with a 60-second TTL and PostgreSQL fallback. Public eligibility and price are rechecked against PostgreSQL. Organization prices use database membership checks.
 - Disabled-by-default **cXML sandbox**: buyer identity/secret verification, exact HTTPS return allowlists, hashed session tokens, one-time launch, expiry, XML escaping, bounded request bodies and cart return. Multiple buyer profiles supported.
 - Supplier adapter contract and explicit Grainger API / Staples cXML integration requirements. Supplier network calls are not implemented without approved specifications.
+- Staff Finance workspace for sandbox order analytics, subtotal exceptions and audited CSV exports. [Finance reporting](docs/finance.md)
 
 ## Run locally
 

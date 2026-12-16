@@ -97,6 +97,8 @@ export const authReturnPaths = [
     "/admin/organizations",
     "/admin/sandbox-orders",
     "/admin/platform-status",
+    "/admin/finance",
+    "/admin/analytics",
     "/invite",
     "/account/addresses",
     "/account/contact",

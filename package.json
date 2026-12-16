@@ -26,6 +26,7 @@
         "test:shopping": "tsx scripts/check-shopping.ts",
         "test:organization-purchasing": "tsx scripts/check-organization-purchasing.ts",
         "test:account-followup": "tsx scripts/check-account-followup.ts",
+        "test:finance": "tsx scripts/check-finance.ts",
         "auth:check": "tsx scripts/check-auth.ts",
         "auth:cleanup": "tsx scripts/cleanup-auth.ts",
         "test:keycloak": "node scripts/verify-keycloak.mjs",
@@ -43,6 +44,7 @@
         "postcss": "^8.5.34",
         "react": "latest",
         "react-dom": "latest",
+        "recharts": "3.11.3",
         "redis": "^5.0.0",
         "tailwindcss": "^4.3.5",
         "zod": "^4.0.0"

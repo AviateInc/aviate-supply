@@ -116,7 +116,7 @@ header {
     height: 100px;
     display: flex;
     align-items: center;
-    gap: 54px;
+    gap: clamp(18px, 3vw, 42px);
 }
 .brand {
     display: flex;
@@ -856,8 +856,52 @@ footer {
     font-size: 10px;
     color: var(--muted);
 }
-.mobile-menu {
-    display: none;
+.header-navigation {
+    position: relative;
+    flex: 0 0 auto;
+}
+.header-navigation-panel {
+    position: absolute;
+    top: calc(100% + 9px);
+    right: 0;
+    z-index: 8;
+    width: min(270px, calc(100vw - 38px));
+    max-height: min(70dvh, 560px);
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 12px 28px rgb(0 0 0 / 16%);
+}
+.header-navigation-panel ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.header-navigation-panel a {
+    display: block;
+    padding: 8px 10px;
+    border-radius: 4px;
+    font-size: 14px;
+}
+.header-navigation-panel a:is(:hover, :focus-visible, [aria-current="page"]) {
+    background: var(--hover);
+}
+.header-navigation-panel a:focus-visible {
+    outline-offset: -2px;
+}
+.header-navigation-staff {
+    border-top: 1px solid var(--line);
+    margin-top: 5px;
+    padding-top: 5px;
+}
+.header-navigation-staff p {
+    margin: 3px 10px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
 }
 .icon-button {
     display: inline-grid;
@@ -1438,9 +1482,6 @@ dialog::backdrop {
         font-size: 12px;
         padding: 0 14px;
     }
-    .mobile-menu {
-        display: grid;
-    }
     .cart-button {
         margin-left: auto;
         margin-right: 13px;
@@ -1452,13 +1493,6 @@ dialog::backdrop {
         padding: 14px 0;
         flex-wrap: wrap;
         overflow: visible;
-    }
-    .nav.expanded {
-        display: flex;
-    }
-    .nav .nav-business {
-        display: flex;
-        margin-left: 0;
     }
     .all-categories {
         border: 0;
@@ -1920,8 +1954,11 @@ select option {
         height: 32px;
         margin-right: 5px;
     }
-    .header-main .mobile-menu {
+    .header-main .header-navigation-toggle {
         width: 32px;
+    }
+    .proc-header-actions .account-store-link {
+        display: none;
     }
 }
 
@@ -2362,6 +2399,11 @@ body,
     gap: 16px;
     margin: 28px 0;
     font-size: 14px;
+}
+.workspace-sidebar nav [aria-current="page"] {
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
 }
 .workspace-sidebar p,
 .workspace-status {
@@ -2804,6 +2846,224 @@ body,
 }
 .purchase-note {
     white-space: pre-wrap;
+}
+.finance-workspace {
+    display: grid;
+    gap: 22px;
+    min-width: 0;
+}
+.finance-workspace .account-intro {
+    margin-bottom: 0;
+}
+.finance-muted {
+    color: var(--muted);
+}
+.finance-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: end;
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+}
+.finance-filters label {
+    min-width: 0;
+    display: grid;
+    gap: 5px;
+    font-weight: 600;
+    font-size: 13px;
+}
+.finance-filters :where(input, select) {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--muted);
+    border-radius: 4px;
+    padding: 8px;
+    color: var(--ink);
+    background: var(--surface);
+}
+.finance-metrics,
+.finance-breakdowns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+    gap: 12px;
+}
+.finance-metrics > div {
+    padding: 16px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--gold);
+    border-radius: 6px;
+    background: var(--surface);
+}
+.finance-metrics dd {
+    margin: 6px 0;
+    font-size: clamp(1.4rem, 2.6vw, 2rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.finance-metrics p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+}
+.finance-status-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    list-style: none;
+    padding: 0;
+    font-size: 14px;
+}
+.finance-status-counts a,
+.finance-panel td a,
+.finance-panel th a {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+.finance-panel {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.finance-panel h2 {
+    margin-top: 0;
+}
+.finance-panel summary {
+    cursor: pointer;
+    text-decoration: underline;
+    margin-top: 12px;
+}
+.finance-section-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+}
+.finance-section-heading .button {
+    margin-top: 0;
+}
+.finance-trend {
+    display: grid;
+    grid-template-columns: minmax(50px, max-content) minmax(0, 1fr);
+    column-gap: 10px;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    margin: 16px 0;
+}
+.finance-trend-scale {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+.finance-bars {
+    height: clamp(125px, 22vw, 240px);
+    display: flex;
+    gap: clamp(2px, 0.6vw, 9px);
+    align-items: end;
+    border-block: 1px solid var(--line);
+    background: var(--surface-soft);
+}
+.finance-bar-track {
+    flex: 1;
+    display: grid;
+    align-items: end;
+    height: 100%;
+    min-width: 0;
+}
+.finance-bar-track span {
+    display: block;
+    background: var(--accent-text);
+    border-radius: 2px 2px 0 0;
+}
+.finance-trend-dates {
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+.finance-breakdowns {
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+.finance-order-id {
+    min-width: 135px;
+}
+.finance-panel .workspace-table:focus-visible {
+    outline: 3px solid var(--accent-text);
+    outline-offset: 3px;
+}
+.analytics-workspace {
+    --analytics-teal: #08766e;
+    --analytics-gold: #946010;
+    --analytics-blue: #3569a2;
+    --analytics-red: #a6383b;
+    display: grid;
+    gap: 28px;
+    min-width: 0;
+}
+:root[data-theme="dark"] .analytics-workspace {
+    --analytics-teal: #55cab7;
+    --analytics-gold: #e8bb63;
+    --analytics-blue: #89b5ef;
+    --analytics-red: #ff9296;
+}
+.analytics-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 22px;
+}
+.analytics-heading h2 {
+    margin: 0;
+    font-size: 1.45rem;
+}
+.analytics-heading p {
+    margin: 4px 0 0;
+    color: var(--muted);
+}
+.analytics-heading label {
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+}
+.analytics-heading select {
+    padding: 8px 10px;
+    border: 1px solid var(--muted);
+    border-radius: 4px;
+    color: var(--ink);
+    background: var(--surface);
+}
+.analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr));
+    gap: 16px;
+}
+.analytics-card {
+    min-width: 0;
+    padding: 18px;
+}
+.analytics-card h3,
+.analytics-card p {
+    margin: 0 0 6px;
+}
+.analytics-card summary {
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    font-size: 14px;
+}
+.analytics-plot {
+    min-width: 0;
+    margin-block: 10px 14px;
+}
+.analytics-plot .recharts-legend-item-text {
+    color: var(--ink) !important;
+    font-size: 12px;
 }
 @media (max-width: 640px) {
     .shopping-product {

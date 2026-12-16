@@ -223,6 +223,8 @@ ORG-05 still needs approved-product allowlists and broader catalog restrictions.
 
 **Admin acceptance:** staff can operate real orders, catalog, accounts and exceptions within their roles; every financial/privileged change is auditable.
 
+The Finance workspace implements scope-checked sandbox eCommerce metrics, an order ledger with subtotal and supplier exceptions, and audited CSV exports. It advances ADM-10, ADM-12 and ADM-14. Support tooling, payment and invoice records, production reports and settlement reconciliation remain open. [Finance reporting](finance.md)
+
 ## 7. Supplier catalog and fulfillment integrations — P0 / P1
 
 ### Grainger APIs

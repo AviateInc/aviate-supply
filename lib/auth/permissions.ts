@@ -4,7 +4,12 @@ export const staffPermissions = {
     support: ["workspace:view", "organizations:read"],
     catalog: ["workspace:view", "catalog:read"],
     fulfillment: ["workspace:view", "orders:read"],
-    finance: ["workspace:view", "finance:read"],
+    finance: [
+        "workspace:view",
+        "finance:read",
+        "finance:export",
+        "analytics:read",
+    ],
     "platform-admin": [
         "platform-status:read",
         "sandbox-orders:read",
@@ -16,6 +21,8 @@ export const staffPermissions = {
         "catalog:read",
         "orders:read",
         "finance:read",
+        "finance:export",
+        "analytics:read",
     ],
 } as const;
 

@@ -9,11 +9,11 @@ The account page links to /admin only for staff roles. Every staff page independ
 | support                                       | Staff overview and read-only organization directory                                                                 |
 | catalog                                       | Staff overview; catalog workspace marked coming next                                                                |
 | fulfillment                                   | Staff overview; order workspace marked coming next                                                                  |
-| finance                                       | Staff overview; finance workspace marked coming next                                                                |
+| finance                                       | Staff overview, sandbox finance reporting, audited finance CSV exports and sample analytics                         |
 | platform-admin                                | Staff overview, directory, audited organization creation/membership management and visibility of planned workspaces |
 | customer, buyer, approver, organization-admin | Account and explicitly assigned business accounts; no staff access                                                  |
 
-Assign staff roles deliberately through the aviate-supply-web client in Keycloak. There is no self-service privilege assignment. Permissions describe read access only; they do not authorize unimplemented mutations, exports or supplier operations. Token role changes reach an existing session on refresh; operator offboarding must revoke provider sessions (back-channel logout) as well as remove roles. Required password + TOTP MFA now protects all realm users locally; see [mfa.md](mfa.md). Physical-phone and production acceptance remain outstanding.
+Assign staff roles deliberately through the aviate-supply-web client in Keycloak. There is no self-service privilege assignment. Finance reads and downloads require the explicit `finance:read` and `finance:export` permissions, assigned to finance and platform administrators. The dedicated finance role has access to reporting data without customer contact or address details. Token role changes reach an existing session on refresh. Operator offboarding must revoke provider sessions through back-channel logout and remove roles. Required password plus TOTP MFA protects realm users locally. [Finance reporting](finance.md) · [MFA](mfa.md)
 
 ## Business-account boundaries
 

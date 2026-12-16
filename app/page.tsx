@@ -3,6 +3,7 @@ import { readCatalogQuery } from "@/lib/catalog-query";
 import { currentAccount } from "@/lib/auth/session";
 import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 import { sandboxOrdersEnabled } from "@/lib/sandbox-orders";
+import { staffNavigation } from "@/lib/staff-navigation";
 import Storefront from "./storefront";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +15,13 @@ export default async function Page({
     const params = await searchParams;
     const { filters, position } = readCatalogQuery(params);
     const sandboxCheckout = sandboxOrdersEnabled();
-    const account =
-        process.env.CATALOG_MODE === "live" || sandboxCheckout
-            ? await currentAccount()
-            : null;
+    const accountPricing =
+        process.env.CATALOG_MODE === "live" || sandboxCheckout;
+    const account = accountPricing
+        ? await currentAccount()
+        : await currentAccount().catch(() => null);
     const { organizations, scope } = resolveOrganizationPricing(
-        account,
+        accountPricing ? account : null,
         filters.organization,
     );
     const organization =
@@ -33,6 +35,7 @@ export default async function Page({
             filters={{ ...filters, organization }}
             organizations={organizations}
             sandboxCheckout={sandboxCheckout}
+            staffLinks={staffNavigation(account)}
             openCart={params.cart === "open"}
         />
     );

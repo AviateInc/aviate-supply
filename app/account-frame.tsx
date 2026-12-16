@@ -1,11 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import ThemeToggle from "./theme-toggle";
+import HeaderNavigation, { type NavigationLink } from "./header-navigation";
 
 export default function AccountFrame({
     children,
+    staffNavigation,
 }: {
     children: React.ReactNode;
+    staffNavigation?: NavigationLink[];
 }) {
     return (
         <>
@@ -38,6 +41,22 @@ export default function AccountFrame({
                         <Link className="account-store-link" href="/">
                             Continue shopping
                         </Link>
+                        <HeaderNavigation
+                            staff={staffNavigation}
+                            links={[
+                                { href: "/", label: "Storefront" },
+                                {
+                                    href: "/catalog",
+                                    label: "Categories & brands",
+                                },
+                                { href: "/quick-order", label: "Quick order" },
+                                {
+                                    href: "/procurement",
+                                    label: "For your organization",
+                                },
+                                { href: "/account", label: "Your account" },
+                            ]}
+                        />
                     </div>
                 </div>
             </header>

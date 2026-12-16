@@ -4,6 +4,9 @@ import { AccessDenied } from "./auth/permissions";
 import type { AccountSession, AuthDatabase } from "./auth/session";
 import { orderTimeZone } from "./account-orders";
 import { withPurchasingAccess } from "./auth/organization-access";
+import { csvText, decimalUsd, pacificDateKey, reportDate } from "./reporting";
+
+export { decimalUsd as spendUsd } from "./reporting";
 
 export const spendGroups = {
     department: "Department",
@@ -14,34 +17,18 @@ export const spendGroups = {
 } as const;
 type Group = keyof typeof spendGroups;
 type SpendQuery = { group: Group; from: string; to: string };
-const day = z.iso.date().refine((value) => !value.startsWith("0000"));
-const pacificDate = new Intl.DateTimeFormat("en-US", {
-    timeZone: orderTimeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-});
 export class InvalidSpendQuery extends Error {}
-
-function dateKey(value: Date) {
-    const parts = Object.fromEntries(
-        pacificDate
-            .formatToParts(value)
-            .map(({ type, value }) => [type, value]),
-    );
-    return `${parts.year}-${parts.month}-${parts.day}`;
-}
 
 export function spendQuery(
     params: Record<string, string | string[] | undefined>,
     now = new Date(),
 ): SpendQuery {
-    const to = params.to ?? dateKey(now);
-    const from = params.from ?? `${dateKey(now).slice(0, 7)}-01`;
+    const to = params.to ?? pacificDateKey(now);
+    const from = params.from ?? `${pacificDateKey(now).slice(0, 7)}-01`;
     const group = params.group ?? "department";
     if (typeof group !== "string" || !Object.hasOwn(spendGroups, group))
         throw new InvalidSpendQuery("Select a valid reporting group.");
-    const dates = z.tuple([day, day]).safeParse([from, to]);
+    const dates = z.tuple([reportDate, reportDate]).safeParse([from, to]);
     if (!dates.success || dates.data[0] > dates.data[1])
         throw new InvalidSpendQuery("Enter a valid start and end date.");
     if (Date.parse(dates.data[1]) - Date.parse(dates.data[0]) > 366 * 86400_000)
@@ -127,18 +114,6 @@ export async function organizationSpend(
     );
 }
 
-function csvText(value: string) {
-    const neutralized = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(value)
-        ? "'" + value
-        : value;
-    return `"${neutralized.replaceAll('"', '""')}"`;
-}
-
-export function spendUsd(cents: string) {
-    const amount = BigInt(cents);
-    return `${amount / 100n}.${String(amount % 100n).padStart(2, "0")}`;
-}
-
 export function spendCsv(filters: SpendQuery, rows: SpendRow[]) {
     return [
         [
@@ -154,7 +129,7 @@ export function spendCsv(filters: SpendQuery, rows: SpendRow[]) {
                 csvText(row.label),
                 row.orders,
                 row.units,
-                spendUsd(row.subtotalCents),
+                decimalUsd(row.subtotalCents),
                 filters.from,
                 filters.to,
             ].join(","),

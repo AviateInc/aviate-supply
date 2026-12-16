@@ -34,7 +34,7 @@ export default async function Admin() {
         sandboxOrdersEnabled() && can(session, "sandbox-orders:read");
 
     return (
-        <WorkspaceFrame session={session}>
+        <WorkspaceFrame session={session} currentPath="/admin">
             <section className="account-intro">
                 <span className="eyebrow dark">STAFF WORKSPACE</span>
                 <h1>Ready for the work ahead.</h1>
@@ -96,12 +96,26 @@ export default async function Admin() {
 
                 {can(session, "finance:read") && (
                     <section className="account-card">
-                        <span className="workspace-status">Coming next</span>
                         <h2>Finance</h2>
                         <p>
-                            Reconciliation and financial reporting will appear
-                            here when available.
+                            View eCommerce activity, order exceptions and
+                            reporting exports.
                         </p>
+                        <Link className="button navy" href="/admin/finance">
+                            Open finance
+                        </Link>
+                    </section>
+                )}
+                {can(session, "analytics:read") && (
+                    <section className="account-card">
+                        <h2>Analytics</h2>
+                        <p>
+                            Explore sample financial trends and inventory
+                            performance.
+                        </p>
+                        <Link className="button navy" href="/admin/analytics">
+                            Open analytics
+                        </Link>
                     </section>
                 )}
             </div>

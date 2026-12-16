@@ -57,6 +57,7 @@ import useShoppingCart from "./use-shopping-cart";
 import CatalogPagination from "./catalog-pagination";
 import { ProductVisual } from "./catalog/product-content";
 import ProductComparison from "./catalog/product-comparison";
+import HeaderNavigation, { type NavigationLink } from "./header-navigation";
 
 export default function Storefront({
     catalog,
@@ -64,12 +65,14 @@ export default function Storefront({
     organizations,
     sandboxCheckout,
     openCart,
+    staffLinks,
 }: {
     catalog: CatalogPage;
     filters: CatalogFilters;
     organizations: { id: string; name: string }[];
     sandboxCheckout: boolean;
     openCart: boolean;
+    staffLinks: NavigationLink[];
 }) {
     const { products: visible, mode } = catalog;
     const { q: query, category, supplier, sort, organization } = filters;
@@ -101,7 +104,6 @@ export default function Storefront({
     const [result, setResult] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
-    const [menu, setMenu] = useState(false);
     const drawer = useRef<HTMLDialogElement>(null);
     const detail = useRef<HTMLDialogElement>(null);
     const cartButton = useRef<HTMLButtonElement>(null);
@@ -224,7 +226,6 @@ export default function Storefront({
         document
             .getElementById("catalog")
             ?.scrollIntoView({ behavior: "smooth" });
-        setMenu(false);
     }
 
     async function submit() {
@@ -372,20 +373,45 @@ export default function Storefront({
                     <AccountLink />
                     <ThemeToggle />
 
-                    <button
-                        className="mobile-menu icon-button"
-                        aria-label="Toggle navigation"
-                        aria-expanded={menu}
-                        onClick={() => setMenu(!menu)}
-                    >
-                        <Menu />
-                    </button>
+                    <HeaderNavigation
+                        staff={staffLinks}
+                        links={[
+                            {
+                                href: catalogHref({
+                                    ...filters,
+                                    category: allCategories,
+                                    subcategory: undefined,
+                                }),
+                                label: "Shop all categories",
+                            },
+                            {
+                                href: pricingHref("/catalog", organization),
+                                label: "Categories & brands",
+                            },
+                            {
+                                href: pricingHref("/quick-order", organization),
+                                label: "Quick order",
+                            },
+                            ...(mode === "demo"
+                                ? categories.map((category) => ({
+                                      href: catalogHref({
+                                          ...filters,
+                                          category,
+                                          subcategory: undefined,
+                                      }),
+                                      label: category,
+                                  }))
+                                : []),
+                            {
+                                href: "/procurement",
+                                label: "For your organization",
+                            },
+                            { href: "/account", label: "Your account" },
+                        ]}
+                    />
                 </div>
 
-                <nav
-                    className={`wrap nav ${menu ? "expanded" : ""}`}
-                    aria-label="Main navigation"
-                >
+                <nav className="wrap nav" aria-label="Shop navigation">
                     <button className="all-categories" onClick={() => browse()}>
                         <Menu size={17} /> Shop all categories{" "}
                         <ChevronDown size={15} />
