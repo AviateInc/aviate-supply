@@ -186,3 +186,9 @@ The filter follow-up verified inclusive Pacific Time dates across the spring day
 The reorder follow-up verified exact supplier and SKU matching, current contract pricing, public pricing after membership removal, and exclusion of inactive items. The cart kept higher existing quantities and unrelated items. Retries left quantities unchanged, and a stale price preview or another account's order could not be saved. Mobile Chromium verified the reorder preview, save and direct link to the cart.
 
 The split-package follow-up verified that two concurrent shipment requests could not allocate more units than the order contained. An identical retry reused the original package. Chromium verified staff package entry and independent delivery updates, and mobile Chromium showed both tracking numbers and the purchaser's progression from partial to full delivery. The checkout regression still showed tracking for earlier single-shipment orders.
+
+## Account preferences, receipts, overview and destinations
+
+After `npm run build`, `npm run test:account-followup` uses a disposable PostgreSQL database and Chromium. A mobile customer saves and reloads their contact preferences, sees recent orders, in-transit packages and active quotes, and follows the quote link into the shopping workspace. The receipt download uses saved order prices and is denied to another user in the same organization. The account overview includes earlier single shipments and omits delivered packages.
+
+The organization checkout check enables a destination policy through the administrator UI. Personal addresses, addresses from another organization, and shipping-only addresses used for billing are rejected for organization checkout. Confirming an older review fails after the policy is enabled or a destination is archived. A fresh review confirms using distinct approved shipping and billing addresses and persists both snapshots. The personal checkout review remains available.

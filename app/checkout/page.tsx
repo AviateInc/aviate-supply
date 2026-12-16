@@ -1,11 +1,12 @@
 import { notFound, redirect } from "next/navigation";
-import { listAddresses } from "@/lib/addresses";
 import { currentAccount } from "@/lib/auth/session";
+import { AccessDenied } from "@/lib/auth/permissions";
 import { cartProducts } from "@/lib/catalog";
 import { cartIssues, priceCart } from "@/lib/cart";
 import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 import { punchoutSession } from "@/lib/punchout";
 import { readSavedCart } from "@/lib/saved-cart";
+import { checkoutDestinations } from "@/lib/organization-destinations";
 import { sandboxOrdersEnabled } from "@/lib/sandbox-orders";
 import AccountFrame from "../account-frame";
 import CheckoutReview from "./checkout-review";
@@ -31,10 +32,13 @@ export default async function Checkout({
         requested,
     );
     if (requested && requested !== "public" && !scope) notFound();
-    const [cart, { addresses }] = await Promise.all([
+    const [cart, destinations] = await Promise.all([
         readSavedCart(session, sandbox ? "demo" : "live"),
-        listAddresses(session),
-    ]);
+        checkoutDestinations(session, scope?.organizationId),
+    ]).catch((error: unknown) => {
+        if (error instanceof AccessDenied) notFound();
+        throw error;
+    });
     const products = await cartProducts(
         cart.items.map(({ id }) => id),
         scope,
@@ -54,7 +58,11 @@ export default async function Checkout({
                     organizations.find(({ id }) => id === scope?.organizationId)
                         ?.name ?? null
                 }
-                addresses={addresses}
+                shippingAddresses={destinations.shipping}
+                billingAddresses={destinations.billing}
+                approvedDestinationsRequired={
+                    destinations.policyRevision !== undefined
+                }
                 cartRevision={cart.revision}
                 cartSize={cart.items.length}
                 subtotalCents={subtotalCents}

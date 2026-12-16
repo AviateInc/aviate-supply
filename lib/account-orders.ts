@@ -24,9 +24,7 @@ type OrderSummary = {
     subtotal_cents: string;
     status: OrderStatus;
 };
-type OrderDetail = OrderSummary & {
-    organization_id: string | null;
-    packages: SandboxPackage[];
+type OrderReceipt = OrderSummary & {
     lines: {
         id: string;
         supplier: string;
@@ -36,6 +34,10 @@ type OrderDetail = OrderSummary & {
         quantity: number;
         unit_price_cents: number;
     }[];
+};
+type OrderDetail = OrderReceipt & {
+    organization_id: string | null;
+    packages: SandboxPackage[];
     shipments: {
         supplier: string;
         status: SandboxFulfillmentStatus | "queued";
@@ -48,6 +50,68 @@ const ownedOrders = `FROM sandbox_order_details d
     JOIN orders o ON o.id=d.order_id
     JOIN app_users u ON u.id=d.user_id
     WHERE d.user_id=$1 AND o.is_sandbox AND u.disabled_at IS NULL AND u.email_verified`;
+const savedLines = `COALESCE((SELECT jsonb_agg(line ORDER BY line.supplier,line.sku_snapshot,line.id) FROM (
+    SELECT id,supplier,sku_snapshot,description_snapshot,uom_snapshot,quantity,unit_price_cents
+    FROM order_items WHERE order_id=o.id
+) line),'[]')`;
+
+export async function getAccountOrderReceipt(
+    session: AccountSession,
+    orderId: string,
+    database: Pick<AuthDatabase, "query"> = db(),
+) {
+    if (!z.uuid().safeParse(orderId).success) return null;
+    const {
+        rows: [order],
+    } = await database.query<OrderReceipt>(
+        `SELECT o.id,o.created_at,o.subtotal_cents,o.status,${savedLines} AS lines ${ownedOrders} AND o.id=$2`,
+        [session.user.id, orderId],
+    );
+    return order ?? null;
+}
+
+export async function recentAccountOrders(
+    session: AccountSession,
+    database: Pick<AuthDatabase, "query"> = db(),
+) {
+    return (
+        await database.query<OrderSummary>(
+            `SELECT o.id,o.created_at,o.subtotal_cents,o.status ${ownedOrders}
+         ORDER BY o.created_at DESC,o.id DESC LIMIT 4`,
+            [session.user.id],
+        )
+    ).rows;
+}
+
+export async function openAccountShipments(
+    session: AccountSession,
+    database: Pick<AuthDatabase, "query"> = db(),
+) {
+    return (
+        await database.query<{
+            orderId: string;
+            supplier: string;
+            carrier: string;
+            tracking: string;
+            shippedAt: Date;
+        }>(
+            `WITH owned AS (SELECT o.id ${ownedOrders} AND o.status <> 'cancelled')
+         SELECT active.order_id AS "orderId",active.supplier,active.carrier,active.tracking_number AS tracking,
+                active.shipped_at AS "shippedAt" FROM (
+            SELECT p.order_id,p.supplier,p.carrier,p.tracking_number,p.shipped_at
+            FROM owned o JOIN sandbox_fulfillment_packages p ON p.order_id=o.id WHERE p.delivered_at IS NULL
+            UNION ALL
+            SELECT j.order_id,j.supplier,e.carrier,e.tracking_number,e.recorded_at AS shipped_at
+            FROM owned o JOIN sandbox_fulfillment_jobs j ON j.order_id=o.id
+            JOIN LATERAL (SELECT status,carrier,tracking_number,recorded_at FROM sandbox_fulfillment_events
+                          WHERE order_id=j.order_id AND supplier=j.supplier ORDER BY sequence DESC LIMIT 1) e ON true
+            WHERE e.status='shipped' AND NOT EXISTS (SELECT 1 FROM sandbox_fulfillment_packages p
+                                                     WHERE p.order_id=j.order_id AND p.supplier=j.supplier)
+         ) active ORDER BY active.shipped_at DESC,active.order_id,active.supplier,active.carrier,active.tracking_number LIMIT 4`,
+            [session.user.id],
+        )
+    ).rows;
+}
 
 export async function listAccountOrders(
     session: AccountSession,
@@ -125,10 +189,7 @@ export async function getAccountOrder(
         `WITH owned_order AS (
             SELECT o.id,o.created_at,o.subtotal_cents,o.status,o.organization_id ${ownedOrders} AND o.id=$2
          ) SELECT o.*, (${sandboxPackagesSql("o.id")}) AS packages,
-             COALESCE((SELECT jsonb_agg(line ORDER BY line.supplier,line.sku_snapshot,line.id) FROM (
-                 SELECT id,supplier,sku_snapshot,description_snapshot,uom_snapshot,quantity,unit_price_cents
-                 FROM order_items WHERE order_id=o.id
-             ) line),'[]') AS lines,
+             ${savedLines} AS lines,
              COALESCE((SELECT jsonb_agg(shipment ORDER BY shipment.supplier) FROM (
                  SELECT j.supplier,COALESCE(e.status,'queued') AS status,e.carrier,e.tracking_number
                  FROM sandbox_fulfillment_jobs j LEFT JOIN LATERAL (

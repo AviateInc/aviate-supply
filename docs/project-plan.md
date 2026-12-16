@@ -72,7 +72,7 @@ Signed-in personal carts now persist in PostgreSQL with owner/mode isolation, op
 
 ## Address book implementation checkpoint
 
-Customers can now save, edit and remove account-owned U.S. addresses, choose default shipping/billing addresses and retain optional delivery instructions. Owner checks, format validation, stale-edit protection and metadata-only audit events are implemented. See [address-book.md](address-book.md). This advances the address-book portions of PAY-02 and CUST-05; postal validation, checkout selection, contact preferences and full acceptance remain open.
+Customers can save, edit and remove account-owned U.S. addresses, choose default shipping and billing addresses, retain optional delivery instructions and save order and shipment email preferences. Checkout can use saved addresses, with external postal validation still open under PAY-02. Optional email delivery is tracked separately. [Address book and preferences](address-book.md)
 
 ## Sandbox order workspace checkpoint
 
@@ -92,7 +92,7 @@ Signed-in buyers can select saved shipping and billing addresses and review thei
 
 ## Customer order history checkpoint
 
-Customers can reopen a sandbox order from their checkout receipt or the Your Orders page. The list supports search, order-status filters, inclusive Pacific Time date ranges and pagination. Order details show saved line prices, simulated split packages and tracking for each supplier. Customers can review current prices and availability and save reorder quantities to their cart. Access follows the original purchaser account. This completes CUST-02 for the orders the application currently accepts. CUST-01 still needs an account overview fed by customer records, and CUST-03 still needs live supplier tracking. [Order history verification](verification.md#customer-order-history--2026-12-15)
+Customers can reopen sandbox orders from Your Account or Your Orders. The list supports search, order-status filters, inclusive Pacific Time date ranges and pagination. Order details show saved line prices, simulated split packages and tracking. Customers can review current prices and availability and save reorder quantities to their cart. Access follows the original purchaser account. This completes CUST-02 for the orders the application currently accepts. CUST-03 still needs live supplier tracking. [Order history verification](verification.md#customer-order-history--2026-12-15)
 
 ## 1. Identity, OAuth 2.0 and Keycloak — P0
 
@@ -161,7 +161,7 @@ Category, subcategory, supplier and brand navigation, product fields and availab
 - [x] CUST-02: Your Orders with search, date/status filters, line detail and reorder actions using current prices/availability.
 - [ ] CUST-03: Shipment tracking with split packages, supplier tracking references and delivery status.
 - [ ] CUST-04: Downloadable invoices, receipts, credit notes and order/quote documents, protected by record ownership.
-- [ ] CUST-05: Shipping/billing addresses and contact preferences.
+- [x] CUST-05: Shipping/billing addresses and contact preferences.
 - [ ] CUST-06: Provider-managed saved payment methods, where supported, with no raw card storage.
 - [ ] CUST-07: Saved shopping lists, frequently ordered items and shared lists where the account permits.
 - [ ] CUST-08: Quote requests, versioned quote review, acceptance/expiry and eligible conversion to order.
@@ -169,7 +169,7 @@ Category, subcategory, supplier and brand navigation, product fields and availab
 - [ ] CUST-10: Support requests linked to orders and account notifications with delivery/preferences controls.
 - [x] CUST-11: Security/account settings linked to Keycloak, including active sessions and available MFA controls. [Browser verification](verification.md#browser-sign-in-verification--2026-12-11)
 
-Customers can already manage shipping and billing addresses, save products to a private list and request versioned cart quotes. CUST-05 still needs contact preferences. CUST-07 still needs frequently ordered items and permission-scoped shared lists. CUST-08 still needs quote acceptance and conversion tied to the resulting order. [Address book](address-book.md) · [Shopping and quotes](shopping.md)
+Your Account shows recent sandbox orders, open shipments and active quotes. CUST-01 still needs returns and notifications. Customers can download their sandbox receipts, and CUST-04 still needs live invoices, credit notes and other order and quote documents. CUST-07 still needs frequently ordered items and permission-scoped shared lists. CUST-08 still needs quote acceptance and conversion tied to the resulting order. [Checkout and receipts](checkout-review.md) · [Shopping and quotes](shopping.md)
 
 **Customer dashboard acceptance:** each customer sees only permitted account records and can complete each displayed action; links and dashboard metrics use real data.
 
@@ -188,7 +188,7 @@ Customers can already manage shipping and billing addresses, save products to a 
 
 The purchasing workspace covers internal requisitions and recorded sandbox orders. Each organization can set a merchandise subtotal limit and a default approver. A configured policy requires an unused approval for the exact cart at checkout, and a confirmed sandbox order records which requisition it used. Overview order figures and spend exports use sandbox merchandise amounts. [Purchasing behavior and verification](organization-purchasing.md)
 
-ORG-05 still needs approved-product allowlists and broader catalog restrictions. ORG-06 still needs shared lists and approved billing and shipping destinations. ORG-07 still needs PO validation, account terms and access to invoices and documents. ORG-09 still needs an organization-scoped view of punchout activity and exception handling.
+ORG-05 still needs approved-product allowlists and broader catalog restrictions. ORG-06 now enforces approved shipping and billing destinations when configured and still needs shared lists. ORG-07 still needs PO validation, account terms and access to invoices and documents. ORG-09 still needs an organization-scoped view of punchout activity and exception handling.
 
 **Organization acceptance:** a buyer can submit a requisition, an authorized approver can decide it, and financial/catalog data stays isolated by organization.
 

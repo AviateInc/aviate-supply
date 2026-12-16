@@ -3,7 +3,7 @@ import { db } from "./db";
 import { AccessDenied } from "./auth/permissions";
 import type { AccountSession, AuthDatabase } from "./auth/session";
 import { orderTimeZone } from "./account-orders";
-import { withPurchasingAccess } from "./organization-purchasing";
+import { withPurchasingAccess } from "./auth/organization-access";
 
 export const spendGroups = {
     department: "Department",

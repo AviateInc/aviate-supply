@@ -25,6 +25,7 @@
         "test:checkout": "tsx scripts/check-checkout.ts",
         "test:shopping": "tsx scripts/check-shopping.ts",
         "test:organization-purchasing": "tsx scripts/check-organization-purchasing.ts",
+        "test:account-followup": "tsx scripts/check-account-followup.ts",
         "auth:check": "tsx scripts/check-auth.ts",
         "auth:cleanup": "tsx scripts/cleanup-auth.ts",
         "test:keycloak": "node scripts/verify-keycloak.mjs",

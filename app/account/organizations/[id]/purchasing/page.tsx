@@ -132,6 +132,13 @@ function PurchasingSettings({
             id="purchasing-settings"
         >
             <h2>Purchasing settings</h2>
+            <p>
+                <Link
+                    href={`/account/organizations/${organizationId}/purchasing/destinations`}
+                >
+                    Manage checkout destinations
+                </Link>
+            </p>
             <h3>Limit and approval route</h3>
             <p>
                 The limit applies to the merchandise subtotal of each

@@ -4,11 +4,15 @@
 
 Open Your Account > Your addresses to save, edit and remove personal U.S. shipping/billing addresses. Each account can save up to 50 addresses, with a recipient, company, street/unit, city, region, ZIP/ZIP+4, optional phone and delivery instructions. A saved address can be the default for shipping, billing, both or neither. Defaults are explicit choices, not automatic checkout approval.
 
-Creating or updating a default clears the previous default of that type in the same transaction. Removing a default leaves that selection empty; the app does not silently choose another delivery destination. A browser confirmation is required before removal. Saved addresses are not yet connected to checkout selection or accepted orders.
+Creating or updating a default clears the previous default of that type in the same transaction. Removing a default clears the stored preference. A browser confirmation is required before removal. Checkout offers the saved addresses and snapshots the shipping and billing selections on confirmed sandbox orders. Organizations can require their own approved destinations.
+
+## Contact preferences
+
+Open **Your Account → Manage contact preferences** to save optional order and shipment email preferences. The address for these updates is the verified Keycloak account email. New accounts start with both options off. A stale edit cannot overwrite a newer choice. These settings are stored for future delivery. Security messages remain under Keycloak, and the application does not send optional email yet.
 
 ## Validation limits
 
-This increment supports United States addresses, including supported state, territory and military-region codes. It checks required fields, length, ZIP syntax, supported region codes and optional phone formatting. It does not verify that an address exists, is deliverable, is tax-exempt, or is accepted by a supplier or carrier. External postal validation, shipping eligibility/rates and immutable order address snapshots remain checkout work.
+These screens support United States addresses, including supported state, territory and military-region codes. Validation checks required fields, length, ZIP syntax, supported region codes and optional phone formatting. External postal verification, carrier deliverability, tax exemption and shipping eligibility remain checkout work.
 
 ## Privacy and consistency
 
@@ -24,4 +28,4 @@ The account page refreshes private address data when browser focus/visibility ch
 
 PostgreSQL tests cover ownership (including staff attempting another account), default uniqueness, stale revisions, create replay, caps, disabled users, format errors and audit rollback. The real Keycloak/MFA test creates only synthetic address fixtures, verifies defaults/removal and session persistence, then deletes the fixtures. Anonymous/origin HTTP checks cover the API and protected page.
 
-Postal-service validation, checkout address selection, international addresses, contact preferences, organization destination policies, manual browser/mobile/accessibility acceptance and production deployment remain open.
+Postal-service validation, international addresses, full accessibility acceptance and production deployment remain open. `npm run test:account-followup` exercises the contact preferences and approved organization destinations in a disposable stack.

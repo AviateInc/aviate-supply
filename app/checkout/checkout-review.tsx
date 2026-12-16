@@ -63,7 +63,9 @@ export default function CheckoutReview({
     ownerId,
     organization,
     organizationName,
-    addresses,
+    shippingAddresses,
+    billingAddresses,
+    approvedDestinationsRequired,
     cartRevision,
     cartSize,
     subtotalCents,
@@ -72,7 +74,9 @@ export default function CheckoutReview({
     ownerId: string;
     organization: string;
     organizationName: string | null;
-    addresses: SavedAddress[];
+    shippingAddresses: SavedAddress[];
+    billingAddresses: SavedAddress[];
+    approvedDestinationsRequired: boolean;
     cartRevision: number;
     cartSize: number;
     subtotalCents: number | null;
@@ -90,15 +94,19 @@ export default function CheckoutReview({
     const locked = useRef(false);
     const retryKey = `aviate-checkout-confirmation:${ownerId}:${organization}`;
     const address =
-        addresses.find(({ id }) => id === addressId) ??
-        addresses.find(({ defaultShipping }) => defaultShipping) ??
-        addresses[0];
+        shippingAddresses.find(({ id }) => id === addressId) ??
+        shippingAddresses.find(({ defaultShipping }) => defaultShipping) ??
+        shippingAddresses[0];
+    const shippingCanBill = billingAddresses.some(
+        ({ id }) => id === address?.id,
+    );
     const savedBilling =
-        billingId === "shipping"
+        billingId === "shipping" && shippingCanBill
             ? undefined
-            : (addresses.find(({ id }) => id === billingId) ??
-              addresses.find(({ defaultBilling }) => defaultBilling));
-    const billing = savedBilling ?? address;
+            : (billingAddresses.find(({ id }) => id === billingId) ??
+              billingAddresses.find(({ defaultBilling }) => defaultBilling) ??
+              (shippingCanBill ? undefined : billingAddresses[0]));
+    const billing = savedBilling ?? (shippingCanBill ? address : undefined);
     const catalog = pricingHref("/", organization);
     const reviewToken = review?.reviewToken;
 
@@ -234,6 +242,13 @@ export default function CheckoutReview({
                     >
                         View order
                     </Link>
+                    <a
+                        className="button navy"
+                        href={`/api/account/orders/${receipt.orderId}/receipt`}
+                        download
+                    >
+                        Download sandbox receipt
+                    </a>
                 </section>
             ) : pending ? (
                 <section className="account-card">
@@ -334,22 +349,28 @@ export default function CheckoutReview({
             ) : (
                 <section className="account-card">
                     <h2>Shipping and billing</h2>
-                    {!addresses.length ? (
-                        <p>Save a shipping address to review your order.</p>
+                    {!address || !billing ? (
+                        <p>
+                            {approvedDestinationsRequired
+                                ? "Ask your organization administrator to add active shipping and billing destinations."
+                                : "Save a shipping address to review your order."}
+                        </p>
                     ) : (
                         <form
                             className="organization-form"
                             onSubmit={reviewCart}
                         >
                             <label>
-                                Saved shipping address
+                                {approvedDestinationsRequired
+                                    ? "Approved shipping destination"
+                                    : "Saved shipping address"}
                                 <select
                                     value={address?.id ?? ""}
                                     onChange={(event) =>
                                         setAddressId(event.target.value)
                                     }
                                 >
-                                    {addresses.map((saved) => (
+                                    {shippingAddresses.map((saved) => (
                                         <option key={saved.id} value={saved.id}>
                                             {saved.label} · {saved.line1},{" "}
                                             {saved.city}, {saved.region}
@@ -358,17 +379,21 @@ export default function CheckoutReview({
                                 </select>
                             </label>
                             <label>
-                                Saved billing address
+                                {approvedDestinationsRequired
+                                    ? "Approved billing destination"
+                                    : "Saved billing address"}
                                 <select
                                     value={savedBilling?.id ?? "shipping"}
                                     onChange={(event) =>
                                         setBillingId(event.target.value)
                                     }
                                 >
-                                    <option value="shipping">
-                                        Same as shipping address
-                                    </option>
-                                    {addresses.map((saved) => (
+                                    {shippingCanBill && (
+                                        <option value="shipping">
+                                            Same as shipping address
+                                        </option>
+                                    )}
+                                    {billingAddresses.map((saved) => (
                                         <option key={saved.id} value={saved.id}>
                                             {saved.label} · {saved.line1},{" "}
                                             {saved.city}, {saved.region}
@@ -402,9 +427,11 @@ export default function CheckoutReview({
                             </button>
                         </form>
                     )}
-                    <Link href="/account/addresses">
-                        Manage saved addresses
-                    </Link>
+                    {!approvedDestinationsRequired && (
+                        <Link href="/account/addresses">
+                            Manage saved addresses
+                        </Link>
+                    )}
                 </section>
             )}
         </>

@@ -2248,6 +2248,18 @@ body,
     color: var(--muted);
     margin-top: 5px;
 }
+.account-activity .membership-list {
+    overflow-wrap: anywhere;
+}
+.account-activity .membership-list a {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
+.account-activity h3 {
+    margin-block: 12px;
+    font-size: 1.2rem;
+    font-weight: 500;
+}
 .account-actions {
     display: flex;
     align-items: center;

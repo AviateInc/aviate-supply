@@ -49,6 +49,13 @@ export default async function Order({
                         Subtotal {money(Number(order.subtotal_cents))}
                     </strong>
                 </p>
+                <a
+                    className="button navy"
+                    href={`/api/account/orders/${order.id}/receipt`}
+                    download
+                >
+                    Download sandbox receipt
+                </a>
             </section>
             <section className="account-card">
                 <h2>Order items</h2>
@@ -82,7 +89,7 @@ export default async function Order({
                 </div>
             </section>
             {order.lines.length > 0 && <Reorder orderId={order.id} />}
-            <section className="account-card">
+            <section className="account-card" id="fulfillment">
                 <h2>Simulated fulfillment</h2>
                 {order.shipments.length ? (
                     <dl>

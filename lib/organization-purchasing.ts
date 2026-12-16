@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 import { db } from "./db";
 import type { AccountSession, AuthDatabase } from "./auth/session";
 import { AccessDenied } from "./auth/permissions";
+import { withPurchasingAccess } from "./auth/organization-access";
 import { cartProducts } from "./catalog";
 import { cartIssues, priceCart } from "./cart";
 import { readLockedCart } from "./saved-cart";
@@ -16,7 +17,6 @@ import {
 } from "./organization-purchasing-input";
 
 type Client = Pick<PoolClient, "query">;
-type Role = "buyer" | "approver" | "organization-admin";
 type Dimension = {
     id: string;
     kind: (typeof dimensionKinds)[number];
@@ -71,55 +71,6 @@ type Event = {
 };
 
 export class PurchasingConflict extends Error {}
-
-export async function withPurchasingAccess<T>(
-    session: AccountSession | null,
-    organizationId: string,
-    write: boolean,
-    run: (
-        client: Client,
-        actor: string,
-        roles: Role[],
-        name: string,
-    ) => Promise<T>,
-    database: AuthDatabase,
-) {
-    if (!session || !z.uuid().safeParse(organizationId).success)
-        throw new AccessDenied();
-    const actor = session.user.id;
-    const client = await database.connect();
-    try {
-        await client.query("BEGIN");
-        const user = await client.query(
-            "SELECT id FROM app_users WHERE id=$1 AND disabled_at IS NULL AND email_verified FOR SHARE",
-            [actor],
-        );
-        if (!user.rows.length) throw new AccessDenied();
-        // Membership and invitation writers take the same organization lock.
-        const {
-            rows: [org],
-        } = await client.query<{ name: string }>(
-            `SELECT name FROM organizations WHERE id=$1 FOR ${write ? "UPDATE" : "SHARE"}`,
-            [organizationId],
-        );
-        if (!org) throw new AccessDenied();
-        const roles = (
-            await client.query<{ role: Role }>(
-                "SELECT role FROM organization_memberships WHERE organization_id=$1 AND user_id=$2",
-                [organizationId, actor],
-            )
-        ).rows.map(({ role }) => role);
-        if (!roles.length) throw new AccessDenied();
-        const result = await run(client, actor, roles, org.name);
-        await client.query("COMMIT");
-        return result;
-    } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-    } finally {
-        client.release();
-    }
-}
 
 async function policyFor(client: Client, organizationId: string) {
     return (

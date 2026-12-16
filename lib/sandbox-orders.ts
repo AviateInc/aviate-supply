@@ -9,6 +9,10 @@ import { db } from "./db";
 import { demoProductsById } from "./demo-catalog";
 import type { Product } from "./products";
 import { organizationOrderApproval } from "./organization-order-approval";
+import {
+    approvedOrganizationAddress,
+    destinationPolicy,
+} from "./organization-destinations";
 
 const orderCommand = z
     .object({
@@ -33,6 +37,7 @@ const checkoutReview = orderCommand.extend({
     organizationId: z.uuid().nullable(),
     priceHash: z.string().regex(/^[a-f0-9]{64}$/),
     requisitionId: z.uuid().optional(),
+    destinationPolicyRevision: z.number().int().positive().optional(),
     billingAddress: billingSelection.optional(),
 });
 const reviewPurpose = "sandbox-checkout-review";
@@ -127,6 +132,7 @@ async function persistSandboxOrder(
         organizationId: string | null;
         priceHash: string;
         requisitionId?: string;
+        destinationPolicyRevision?: number;
         expired: boolean;
         billingAddress?: z.infer<typeof billingSelection>;
     },
@@ -160,6 +166,14 @@ async function persistSandboxOrder(
                               ? [
                                     checkout.billingAddress.id,
                                     checkout.billingAddress.revision,
+                                ]
+                              : []),
+                          ...(checkout.destinationPolicyRevision
+                              ? [
+                                    {
+                                        destinationPolicyRevision:
+                                            checkout.destinationPolicyRevision,
+                                    },
                                 ]
                               : []),
                       ]
@@ -212,6 +226,7 @@ async function persistSandboxOrder(
             throw new SandboxOrderConflict(
                 "This checkout review expired. Review your cart again.",
             );
+        let approvedOrganization: string | null = null;
         if (checkout) {
             if (!checkout.billingAddress)
                 throw new SandboxOrderConflict(
@@ -232,6 +247,21 @@ async function persistSandboxOrder(
                     throw new SandboxOrderConflict(
                         "Your buying organization changed. Review your cart again.",
                     );
+                const policy = await destinationPolicy(
+                    client,
+                    checkout.organizationId,
+                );
+                const currentPolicyRevision = policy.required
+                    ? policy.revision
+                    : undefined;
+                if (
+                    checkout.destinationPolicyRevision !== currentPolicyRevision
+                )
+                    throw new SandboxOrderConflict(
+                        "Your organization’s destination policy changed. Review your checkout again.",
+                    );
+                if (policy.required)
+                    approvedOrganization = checkout.organizationId;
                 const approval = await organizationOrderApproval(
                     client,
                     checkout.organizationId,
@@ -259,33 +289,50 @@ async function persistSandboxOrder(
                 );
         }
 
-        const address = await client.query(
-            `SELECT recipient,company,line1,line2,city,region,postal_code AS "postalCode",
+        const shippingSnapshot = approvedOrganization
+            ? await approvedOrganizationAddress(
+                  client,
+                  approvedOrganization,
+                  "shipping",
+                  { id: addressId, revision: addressRevision },
+              )
+            : (
+                  await client.query(
+                      `SELECT recipient,company,line1,line2,city,region,postal_code AS "postalCode",
                     country,phone,instructions FROM account_addresses
              WHERE id=$1 AND user_id=$2 AND revision=$3`,
-            [addressId, session.user.id, addressRevision],
-        );
-        if (!address.rows.length)
+                      [addressId, session.user.id, addressRevision],
+                  )
+              ).rows[0];
+        if (!shippingSnapshot)
             throw new SandboxOrderConflict(
                 "The shipping address is unavailable or changed. Review it and try again.",
             );
 
         let billingSnapshot = null;
         if (checkout?.billingAddress) {
-            const billing = await client.query(
-                `SELECT recipient,company,line1,line2,city,region,postal_code AS "postalCode",country
+            billingSnapshot = approvedOrganization
+                ? await approvedOrganizationAddress(
+                      client,
+                      approvedOrganization,
+                      "billing",
+                      checkout.billingAddress,
+                  )
+                : (
+                      await client.query(
+                          `SELECT recipient,company,line1,line2,city,region,postal_code AS "postalCode",country
                  FROM account_addresses WHERE id=$1 AND user_id=$2 AND revision=$3`,
-                [
-                    checkout.billingAddress.id,
-                    session.user.id,
-                    checkout.billingAddress.revision,
-                ],
-            );
-            if (!billing.rows.length)
+                          [
+                              checkout.billingAddress.id,
+                              session.user.id,
+                              checkout.billingAddress.revision,
+                          ],
+                      )
+                  ).rows[0];
+            if (!billingSnapshot)
                 throw new SandboxOrderConflict(
                     "The billing address is unavailable or changed. Review it and try again.",
                 );
-            billingSnapshot = billing.rows[0];
         }
 
         const products = demoProductsById(sortedItems.map((item) => item.id));
@@ -325,7 +372,7 @@ async function persistSandboxOrder(
                 session.user.id,
                 requestId,
                 requestHash,
-                address.rows[0],
+                shippingSnapshot,
                 billingSnapshot,
             ],
         );

@@ -42,7 +42,11 @@ export default async function ShoppingPage({
     const organization = scope?.organizationId ?? "public";
     const [saved, quotes] = await Promise.all([
         readShoppingList(session, scope),
-        readShoppingQuotes(session),
+        readShoppingQuotes(
+            session,
+            undefined,
+            typeof query.quote === "string" ? query.quote : undefined,
+        ),
     ]);
     const demo = shoppingMode() === "demo";
     const previous = quotes.find(
@@ -105,7 +109,7 @@ export default async function ShoppingPage({
                             const context = quote.organizationId ?? "public";
                             const revise = `/account/shopping?${new URLSearchParams({ organization: context, revise: quote.id })}#request-quote`;
                             return (
-                                <li key={quote.id}>
+                                <li key={quote.id} id={`quote-${quote.id}`}>
                                     <h3>
                                         Quote{" "}
                                         {quote.seriesId

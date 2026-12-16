@@ -57,11 +57,43 @@ const ownedQuotes = `q.user_id=$1 AND q.catalog_mode=$2
 export async function readShoppingQuotes(
     session: AccountSession,
     database: Pick<AuthDatabase, "query"> = db(),
+    requestedId?: string,
 ) {
     return (
         await database.query<Quote>(
             `SELECT ${quoteColumns} FROM account_shopping_quotes q WHERE ${ownedQuotes}
-         ORDER BY q.created_at DESC,q.id DESC LIMIT 50`,
+         ORDER BY (q.id=$3::uuid) DESC NULLS LAST,q.created_at DESC,q.id DESC LIMIT 50`,
+            [
+                session.user.id,
+                shoppingMode(),
+                z.uuid().safeParse(requestedId).data ?? null,
+            ],
+        )
+    ).rows;
+}
+
+export async function openShoppingQuotes(
+    session: AccountSession,
+    database: Pick<AuthDatabase, "query"> = db(),
+) {
+    return (
+        await database.query<
+            Pick<
+                Quote,
+                | "id"
+                | "seriesId"
+                | "version"
+                | "organizationName"
+                | "subtotalCents"
+                | "expiresAt"
+            >
+        >(
+            `SELECT q.id,q.series_id AS "seriesId",q.version,
+           (SELECT name FROM organizations WHERE id=q.organization_id) AS "organizationName",
+           q.subtotal_cents::text AS "subtotalCents",q.expires_at AS "expiresAt"
+         FROM account_shopping_quotes q WHERE ${ownedQuotes} AND q.expires_at>now()
+           AND NOT EXISTS (SELECT 1 FROM account_shopping_quotes newer WHERE newer.series_id=q.series_id AND newer.version>q.version)
+         ORDER BY q.created_at DESC,q.id DESC LIMIT 4`,
             [session.user.id, shoppingMode()],
         )
     ).rows;

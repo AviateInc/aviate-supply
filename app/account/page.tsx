@@ -6,12 +6,12 @@ import {
     Building2,
     LogOut,
     MapPin,
-    Package,
 } from "lucide-react";
 import AccountFrame from "../account-frame";
 import { currentAccount } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { authSettings } from "@/lib/auth/settings";
+import AccountActivity from "./account-activity";
 
 export const metadata = { title: "Your account | Aviate Supply" };
 export const dynamic = "force-dynamic";
@@ -53,28 +53,8 @@ export default async function Account() {
                 </p>
             </section>
 
+            <AccountActivity session={session} />
             <div className="account-grid">
-                <section className="account-card">
-                    <Package size={25} />
-                    <h2>Shopping list and quotes</h2>
-                    <p>
-                        Open saved products and request a quote from your cart.
-                    </p>
-                    <Link className="button navy" href="/account/shopping">
-                        Open shopping workspace
-                    </Link>
-                </section>
-                <section className="account-card">
-                    <Package size={25} />
-                    <h2>Your orders</h2>
-                    <p>
-                        Review sandbox order details and simulated fulfillment
-                        updates.
-                    </p>
-                    <Link className="button navy" href="/account/orders">
-                        View orders
-                    </Link>
-                </section>
                 <section className="account-card">
                     <MapPin size={25} />
                     <h2>Your addresses</h2>
@@ -101,6 +81,11 @@ export default async function Account() {
                         <ShieldCheck size={15} />
                         Email verified
                     </span>
+                    <p>
+                        <Link className="button navy" href="/account/contact">
+                            Manage contact preferences
+                        </Link>
+                    </p>
                 </section>
 
                 <section className="account-card">

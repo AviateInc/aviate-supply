@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { listAddresses } from "@/lib/addresses";
 import { AccessDenied } from "@/lib/auth/permissions";
 import { currentAccount } from "@/lib/auth/session";
 import { authSettings } from "@/lib/auth/settings";
@@ -8,6 +7,7 @@ import { cartProducts } from "@/lib/catalog";
 import { cartIssues, priceCart } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { organizationOrderApproval } from "@/lib/organization-order-approval";
+import { checkoutDestinations } from "@/lib/organization-destinations";
 import { readBody, sameOrigin } from "@/lib/http";
 import { resolveOrganizationPricing } from "@/lib/organization-pricing";
 import { punchoutSession } from "@/lib/punchout";
@@ -68,16 +68,16 @@ export async function POST(request: Request) {
                 409,
             );
 
-        const [cart, { addresses }] = await Promise.all([
+        const [cart, destinations] = await Promise.all([
             readSavedCart(session, sandbox ? "demo" : "live"),
-            listAddresses(session),
+            checkoutDestinations(session, scope?.organizationId),
         ]);
         if (cart.revision !== input.cartRevision || !cart.items.length)
             return failure(
                 "Your saved cart changed. Review it and try again.",
                 409,
             );
-        const address = addresses.find(
+        const address = destinations.shipping.find(
             ({ id, revision }) =>
                 id === input.addressId && revision === input.addressRevision,
         );
@@ -86,13 +86,12 @@ export async function POST(request: Request) {
                 "The shipping address is unavailable or changed. Select a current address.",
                 409,
             );
-        const billingAddress = input.billingAddress
-            ? addresses.find(
-                  ({ id, revision }) =>
-                      id === input.billingAddress?.id &&
-                      revision === input.billingAddress.revision,
-              )
-            : address;
+        const billingSelection = input.billingAddress ?? address;
+        const billingAddress = destinations.billing.find(
+            ({ id, revision }) =>
+                id === billingSelection.id &&
+                revision === billingSelection.revision,
+        );
         if (!billingAddress)
             return failure(
                 "The billing address is unavailable or changed. Select a current address.",
@@ -136,6 +135,7 @@ export async function POST(request: Request) {
                           id: billingAddress.id,
                           revision: billingAddress.revision,
                       },
+                      destinationPolicyRevision: destinations.policyRevision,
                       cartRevision: cart.revision,
                       items: cart.items,
                       expectedSubtotalCents: subtotalCents,
