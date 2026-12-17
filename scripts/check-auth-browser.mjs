@@ -325,11 +325,17 @@ try {
 
     stage = "customer role boundaries";
 
+    await customerPage
+        .getByRole("link", { name: "Manage contact preferences", exact: true })
+        .click();
+    await heading(customerPage, "Contact preferences");
     await customerPage.goto(new URL("/admin", app).href);
     await heading(customerPage, "Staff access required");
     await customerPage.goto(new URL("/admin/organizations", app).href);
     await heading(customerPage, "Organization access required");
     await customerPage.goto(new URL("/admin/platform-status", app).href);
+    await heading(customerPage, "404");
+    await customerPage.goto(new URL("/admin/analytics", app).href);
     await heading(customerPage, "404");
     await logout(customerPage);
 
@@ -347,6 +353,17 @@ try {
         .getByRole("link", { name: "Staff workspace", exact: true })
         .click();
     await heading(operatorPage, "Ready for the work ahead.");
+    await operatorPage
+        .getByRole("link", { name: "Analytics", exact: true })
+        .click();
+    await heading(operatorPage, "Analytics");
+    await operatorPage
+        .getByRole("heading", { name: "Financial performance", exact: true })
+        .waitFor();
+    assert.equal(await signedIn(operatorContext), true);
+    console.log(
+        "PASS signed-in administrator opens Analytics without another login",
+    );
     await operatorPage
         .getByRole("link", { name: "Platform status", exact: true })
         .click();

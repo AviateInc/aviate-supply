@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { cp } from "node:fs/promises";
+import { cp, readFile } from "node:fs/promises";
 import { chromium, devices } from "playwright";
 import { createAccountSession, type AuthDatabase } from "../lib/auth/session";
 import { sessionCookie } from "../lib/auth/settings";
@@ -19,6 +19,20 @@ const day = "2026-03-08";
 const dateQuery = `from=${day}&to=${day}`;
 const financePath = "/admin/finance";
 const exportPath = `/api/admin/finance/export?${dateQuery}&report=orders`;
+
+function observeChartMotion() {
+    new MutationObserver(() => {
+        if (
+            document.querySelector("path.recharts-line-curve[stroke-dasharray]")
+        )
+            document.documentElement.dataset.chartMotionObserved = "true";
+    }).observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["stroke-dasharray"],
+    });
+}
 
 async function main() {
     await cp(
@@ -204,7 +218,7 @@ async function main() {
                             .count(),
                         0,
                     );
-                    const products = finance.getByRole("link", {
+                    const products = finance.getByRole("button", {
                         name: "Download product CSV",
                     });
                     const [download] = await Promise.all([
@@ -216,16 +230,46 @@ async function main() {
                         /^aviate-sandbox-products-/,
                     );
                     assert.equal(await download.failure(), null);
-                    const orderLink = finance.getByRole("link", {
+                    const productCsv = await readFile(
+                        await download.path(),
+                        "utf8",
+                    );
+                    assert.match(
+                        productCsv,
+                        /^Supplier,SKU,Product,Placed orders,Units,/,
+                    );
+                    assert.match(
+                        productCsv,
+                        /"Staples","'=1\+1","Fixture paper",1,1,26\.00/,
+                    );
+
+                    const orderButton = finance.getByRole("button", {
                         name: "Download order CSV",
                     });
-                    const href = await orderLink.getAttribute("href");
-                    assert.ok(href);
-                    const csv = await finance.request.get(origin + href);
+                    const [orderDownload, csv] = await Promise.all([
+                        finance.waitForEvent("download"),
+                        finance.waitForResponse(
+                            (response) =>
+                                new URL(response.url()).searchParams.get(
+                                    "report",
+                                ) === "orders",
+                        ),
+                        orderButton.click(),
+                    ]);
                     assert.equal(csv.status(), 200);
+                    assert.match(csv.headers()["content-type"], /^text\/csv/);
                     assert.match(csv.headers()["cache-control"], /no-store/);
                     assert.match(
-                        await csv.text(),
+                        orderDownload.suggestedFilename(),
+                        /^aviate-sandbox-orders-.*\.csv$/,
+                    );
+                    const orderCsv = await readFile(
+                        await orderDownload.path(),
+                        "utf8",
+                    );
+                    assert.match(orderCsv, /^Sandbox order ID,Placed UTC,/);
+                    assert.match(
+                        orderCsv,
                         /80\.00,78\.00,26\.00,1,"Subtotal mismatch"/,
                     );
 
@@ -260,6 +304,10 @@ async function main() {
                         "PASS Finance navigation, scoped metrics, trend, mobile and audited CSV downloads",
                     );
 
+                    await finance.emulateMedia({
+                        reducedMotion: "no-preference",
+                    });
+                    await finance.addInitScript(observeChartMotion);
                     await finance.goto(origin + financePath + "?" + dateQuery);
                     await finance
                         .getByRole("link", { name: "Open analytics" })
@@ -287,6 +335,9 @@ async function main() {
                         4,
                     );
                     await finance
+                        .locator("html[data-chart-motion-observed='true']")
+                        .waitFor({ state: "attached" });
+                    await finance
                         .getByLabel("Financial period")
                         .selectOption("3");
                     const totals = finance
@@ -310,6 +361,8 @@ async function main() {
                         /Financial and inventory performance/,
                     );
 
+                    await mobile.emulateMedia({ reducedMotion: "reduce" });
+                    await mobile.addInitScript(observeChartMotion);
                     await mobile.goto(origin);
                     const burger = mobile.getByRole("button", {
                         name: "Toggle navigation",
@@ -321,6 +374,13 @@ async function main() {
                     await menu
                         .getByRole("link", { name: "Quick order" })
                         .waitFor();
+                    assert.equal(
+                        await menu.evaluate(
+                            (panel) =>
+                                getComputedStyle(panel).transitionDuration,
+                        ),
+                        "0s",
+                    );
                     await mobile.keyboard.press("Tab");
                     await mobile.keyboard.press("Escape");
                     assert.equal(
@@ -341,6 +401,13 @@ async function main() {
                         .locator(".analytics-plot .recharts-wrapper")
                         .last()
                         .waitFor();
+                    await mobile.locator("path.recharts-line-curve").waitFor();
+                    assert.equal(
+                        await mobile
+                            .locator("html")
+                            .getAttribute("data-chart-motion-observed"),
+                        null,
+                    );
                     assert.equal(
                         await mobile
                             .getByRole("button", { name: "Toggle navigation" })
@@ -356,10 +423,30 @@ async function main() {
                         true,
                     );
 
+                    await support.emulateMedia({
+                        reducedMotion: "no-preference",
+                    });
                     await support.goto(origin);
+                    await support.evaluate(() => {
+                        document.addEventListener("transitionrun", (event) => {
+                            if (
+                                event.target instanceof HTMLElement &&
+                                event.target.matches(
+                                    ".header-navigation-panel",
+                                ) &&
+                                event.propertyName === "opacity"
+                            ) {
+                                document.documentElement.dataset.menuMotion =
+                                    event.target.dataset.open;
+                            }
+                        });
+                    });
                     await support
                         .getByRole("button", { name: "Toggle navigation" })
                         .click();
+                    await support
+                        .locator("html[data-menu-motion='true']")
+                        .waitFor({ state: "attached" });
                     const supportMenu = support.getByRole("navigation", {
                         name: "Main navigation",
                     });
@@ -373,8 +460,20 @@ async function main() {
                         0,
                     );
                     await support
+                        .locator(".header-navigation-panel")
+                        .evaluate((panel) =>
+                            Promise.all(
+                                panel
+                                    .getAnimations()
+                                    .map((animation) => animation.finished),
+                            ),
+                        );
+                    await support
                         .getByRole("link", { name: "Aviate Supply home" })
                         .click();
+                    await support
+                        .locator("html[data-menu-motion='false']")
+                        .waitFor({ state: "attached" });
                     assert.equal(
                         await support
                             .getByRole("button", { name: "Toggle navigation" })
@@ -384,23 +483,55 @@ async function main() {
                     console.log(
                         "PASS Recharts sample analytics, period filters and role-aware header dropdown",
                     );
+                    console.log(
+                        "PASS chart reveal, dropdown open and close transitions, and reduced-motion settings",
+                    );
 
                     await db.query(`
                     INSERT INTO orders(idempotency_key,created_at,subtotal_cents,is_sandbox,status)
                     SELECT 'finance-volume-' || n,'2026-03-08T20:00Z',0,true,'pending_approval' FROM generate_series(1,5001) n
                 `);
-                    const oversized = await finance.request.get(
-                        origin + exportPath,
-                    );
+                    await finance.goto(origin + financePath + "?" + dateQuery);
+                    let unexpectedDownloads = 0;
+                    finance.on("download", () => unexpectedDownloads++);
+                    const [oversized] = await Promise.all([
+                        finance.waitForResponse((response) =>
+                            response
+                                .url()
+                                .includes("/api/admin/finance/export"),
+                        ),
+                        finance
+                            .getByRole("button", { name: "Download order CSV" })
+                            .click(),
+                    ]);
                     assert.equal(oversized.status(), 422);
-                    assert.match(await oversized.text(), /shorter date range/);
+                    await finance
+                        .getByRole("alert")
+                        .filter({ hasText: "Choose a shorter date range" })
+                        .waitFor();
+                    await finance.route(
+                        "**/api/admin/finance/export?**",
+                        (route) =>
+                            route.fulfill({
+                                status: 200,
+                                json: { results: [] },
+                            }),
+                    );
+                    await finance
+                        .getByRole("button", { name: "Download product CSV" })
+                        .click();
+                    await finance
+                        .getByRole("alert")
+                        .filter({ hasText: "did not return a CSV file" })
+                        .waitFor();
+                    assert.equal(unexpectedDownloads, 0);
                     assert.equal(
                         (await db.query("SELECT id FROM finance_export_events"))
                             .rowCount,
                         2,
                     );
                     console.log(
-                        "PASS oversized exports fail without an audit record for a completed download",
+                        "PASS oversized and non-CSV responses display errors without downloading a file",
                     );
                 } finally {
                     await browser.close();

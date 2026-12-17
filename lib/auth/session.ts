@@ -102,9 +102,11 @@ export async function createAccountSession(
 }
 
 export async function currentAccount(): Promise<AccountSession | null> {
+    // Session checks must run at request time, including when auth is only enabled
+    // in the runtime container. Otherwise the build can cache a sign-in redirect.
+    const token = (await cookies()).get(sessionCookie)?.value;
     const settings = authSettings();
     if (!settings) return null;
-    const token = (await cookies()).get(sessionCookie)?.value;
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
     return readAccountSession(settings, token);
 }

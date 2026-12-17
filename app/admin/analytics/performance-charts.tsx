@@ -88,6 +88,11 @@ const tooltip = {
     labelStyle: { color: "var(--ink)" },
     itemStyle: { color: "var(--ink)" },
 };
+const chartMotion = {
+    isAnimationActive: "auto",
+    animationDuration: 680,
+    animationEasing: "ease-out",
+} as const;
 const colors = {
     sales: "var(--analytics-teal)",
     profit: "var(--analytics-gold)",
@@ -259,7 +264,7 @@ export default function PerformanceCharts() {
                                 fill={colors.sales}
                                 fillOpacity={0.16}
                                 strokeWidth={2}
-                                isAnimationActive={false}
+                                {...chartMotion}
                             />
                             <Area
                                 dataKey="grossProfit"
@@ -269,7 +274,8 @@ export default function PerformanceCharts() {
                                 fill={colors.profit}
                                 fillOpacity={0.12}
                                 strokeWidth={2}
-                                isAnimationActive={false}
+                                {...chartMotion}
+                                animationBegin={70}
                             />
                         </AreaChart>
                     </Figure>
@@ -302,7 +308,7 @@ export default function PerformanceCharts() {
                                 stroke={colors.orders}
                                 strokeWidth={3}
                                 dot={{ r: 3 }}
-                                isAnimationActive={false}
+                                {...chartMotion}
                             />
                         </LineChart>
                     </Figure>
@@ -368,14 +374,15 @@ export default function PerformanceCharts() {
                                 name="On hand"
                                 fill={colors.sales}
                                 radius={[3, 3, 0, 0]}
-                                isAnimationActive={false}
+                                {...chartMotion}
                             />
                             <Bar
                                 dataKey="target"
                                 name="Target"
                                 fill={colors.orders}
                                 radius={[3, 3, 0, 0]}
-                                isAnimationActive={false}
+                                {...chartMotion}
+                                animationBegin={70}
                             />
                         </BarChart>
                     </Figure>
@@ -400,7 +407,7 @@ export default function PerformanceCharts() {
                                 outerRadius="81%"
                                 paddingAngle={2}
                                 stroke="var(--surface)"
-                                isAnimationActive={false}
+                                {...chartMotion}
                             />
                             <Tooltip
                                 {...tooltip}

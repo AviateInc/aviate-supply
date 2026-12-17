@@ -80,16 +80,18 @@ export default function HeaderNavigation({
                 aria-controls={id}
                 onClick={() => setOpen(!open)}
             >
-                {open ? (
-                    <X size={22} aria-hidden="true" />
-                ) : (
-                    <Menu size={22} aria-hidden="true" />
-                )}
+                <Menu
+                    className="header-menu-icon"
+                    size={22}
+                    aria-hidden="true"
+                />
+                <X className="header-close-icon" size={22} aria-hidden="true" />
             </button>
             <nav
                 id={id}
                 aria-label={label}
-                hidden={!open}
+                inert={!open}
+                data-open={open}
                 className="header-navigation-panel"
             >
                 {renderLinks(links)}

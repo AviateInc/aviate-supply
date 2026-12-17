@@ -8,7 +8,10 @@ const headers = {
     "X-Content-Type-Options": "nosniff",
 };
 const failure = (error: string, status: number) =>
-    Response.json({ error }, { status, headers });
+    new Response(error, {
+        status,
+        headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" },
+    });
 
 export async function GET(request: Request) {
     try {

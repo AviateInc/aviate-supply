@@ -15,6 +15,7 @@ import {
 import { displayUsd } from "@/lib/reporting";
 import { sandboxOrdersEnabled } from "@/lib/sandbox-orders";
 import WorkspaceFrame from "../workspace-frame";
+import CsvDownload from "./csv-download";
 
 export const metadata = { title: "Finance | Aviate Supply" };
 export const dynamic = "force-dynamic";
@@ -357,9 +358,9 @@ function Breakdowns({
                 <div className="finance-section-heading">
                     <h2>Top products</h2>
                     {download && (
-                        <a className="button navy" href={download} download>
+                        <CsvDownload href={download}>
                             Download product CSV
-                        </a>
+                        </CsvDownload>
                     )}
                 </div>
                 {products.length ? (
@@ -425,9 +426,9 @@ function Ledger({
             <div className="finance-section-heading">
                 <h2>Order ledger</h2>
                 {download && (
-                    <a className="button navy" href={download} download>
+                    <CsvDownload href={download}>
                         Download order CSV
-                    </a>
+                    </CsvDownload>
                 )}
             </div>
             <p>
