@@ -89,6 +89,28 @@ export default async function Order({
                 </div>
             </section>
             {order.lines.length > 0 && <Reorder orderId={order.id} />}
+            {order.staplesTestPackages.length > 0 && (
+                <section className="account-card">
+                    <h2>Staples test shipments</h2>
+                    <p>
+                        {packageProgress(
+                            order.staplesTestPackages,
+                            order.lines
+                                .filter((line) => line.supplier === "Staples")
+                                .reduce(
+                                    (total, line) => total + line.quantity,
+                                    0,
+                                ),
+                        )}
+                    </p>
+                    {order.staplesTestPackages.map((parcel) => (
+                        <SandboxPackageDetails
+                            key={parcel.id}
+                            parcel={parcel}
+                        />
+                    ))}
+                </section>
+            )}
             <section className="account-card" id="fulfillment">
                 <h2>Simulated fulfillment</h2>
                 {order.shipments.length ? (

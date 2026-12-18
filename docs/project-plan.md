@@ -248,6 +248,8 @@ The Finance workspace implements scope-checked sandbox eCommerce metrics, an ord
 - [ ] ST-06: Build file/document queues, quarantine/rejection reasons, retry controls and alerting with payload/credential redaction.
 - [ ] ST-07: Validate purchasing, partial fulfillment, cancellations/returns, invoices and reconciliation in Staples end-to-end testing.
 
+ST-05 now has an offline PO and ASN round trip. A sandbox order's Staples lines can be sent through a mock transport, and authenticated test ship notices update split-package quantities in Your Orders. The live PO acknowledgment, invoice and shipment workflows remain open. Staples still needs to confirm the test PO endpoint, ASN delivery, and the partner rules for the purchase order. [Staples offline integration](staples-cxml-test.md)
+
 **Supplier acceptance:** approved content/prices reach the catalog, an accepted customer order/PO is transmitted once through the agreed channel, and acknowledgment/shipment/invoice records reconcile.
 
 ## 8. DOE / NASA JPL punchouts and POs — P0 / P1

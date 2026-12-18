@@ -13,11 +13,11 @@ export const supplierIntegrations = [
     {
         name: "Staples",
         transport: "cXML file integration",
-        status: "Awaiting sample files",
+        status: "Test integration in development",
         scope: "Partner-approved catalog and transaction documents",
         requirements: [
             "Confirm catalog file format; cXML transaction files and catalog content may use different schemas",
-            "File delivery method, credentials and sample documents",
+            "Test PO endpoint, ASN delivery method and partner certification",
             "Account mapping, units, tax, acknowledgments and invoice workflow",
         ],
     },

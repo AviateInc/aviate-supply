@@ -3,6 +3,7 @@ import type { AccountSession, AuthDatabase } from "./auth/session";
 import { db } from "./db";
 import type { SandboxFulfillmentStatus } from "./sandbox-fulfillment";
 import { sandboxPackagesSql, type SandboxPackage } from "./sandbox-packages";
+import { staplesTestPackagesSql } from "./staples-test-fulfillment";
 
 export const orderTimeZone = "America/Los_Angeles";
 export const orderStatusLabels = {
@@ -38,6 +39,7 @@ type OrderReceipt = OrderSummary & {
 type OrderDetail = OrderReceipt & {
     organization_id: string | null;
     packages: SandboxPackage[];
+    staplesTestPackages: SandboxPackage[];
     shipments: {
         supplier: string;
         status: SandboxFulfillmentStatus | "queued";
@@ -189,6 +191,7 @@ export async function getAccountOrder(
         `WITH owned_order AS (
             SELECT o.id,o.created_at,o.subtotal_cents,o.status,o.organization_id ${ownedOrders} AND o.id=$2
          ) SELECT o.*, (${sandboxPackagesSql("o.id")}) AS packages,
+             (${staplesTestPackagesSql}) AS "staplesTestPackages",
              ${savedLines} AS lines,
              COALESCE((SELECT jsonb_agg(shipment ORDER BY shipment.supplier) FROM (
                  SELECT j.supplier,COALESCE(e.status,'queued') AS status,e.carrier,e.tracking_number
