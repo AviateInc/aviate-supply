@@ -24,3 +24,13 @@ The offline entry points have no public HTTP route or configured supplier transp
 Platform administrators can open **Admin → Staples reconciliation** to review recorded test transactions. Search by Aviate PO, cXML payload, confirmation, shipment or tracking reference. The detail shows ordered, confirmed, shipped and remaining quantities, plus the confirmation estimates and shipment details. All timestamps display in Pacific Time.
 
 **Needs review only** shows attempts with uncertain responses, attempts still marked Sending after 15 minutes, and lines whose shipped quantity exceeds the recorded confirmation. Compare the original PO and document references with the supplier’s records before taking action. The workspace is read-only and displays selected fields from the saved records. Partner transport, quarantine, alerts and authorized retry controls remain open under ST-06 and ADM-09.
+
+## Test dispatch outbox
+
+Migration `027` adds a PostgreSQL dispatch record for the Staples portion of each new sandbox checkout, committed with the order, supplier allocation, and cart update. The mock transport can be supplied to the internal `processNextStaplesTestDispatch` entry point by an authorized platform administrator. Administrators can explicitly stage an earlier sandbox order with `stageStaplesTestDispatch`.
+
+- A worker leases one ready job at a time. PostgreSQL prevents competing workers from claiming the same active lease. If a worker stalls, the lease expires after one minute and the next worker checks for a saved PO attempt before dispatch.
+- Failures before a PO attempt is saved back off for 30 seconds after the first claim and 60 seconds after the second. A third pre-dispatch failure is recorded as `dead_letter`. An abandoned third claim can be settled after its lease expires.
+- A saved PO attempt is the dispatch boundary. An unclear outcome goes to `needs_review` and requires reconciliation. If a technical receipt is subsequently saved, the worker can close the outbox record without another transmission. A `sent` job records technical receipt, with business acceptance still tracked separately.
+
+Run `npm run test:checkout` after building to verify atomic checkout staging and competing workers against disposable PostgreSQL. `npm run check` exercises lease expiry, pre-dispatch retries and uncertain responses. A scheduled worker, partner transport, and staff retry controls remain open.

@@ -16,6 +16,10 @@ import {
     receiveStaplesTestShipNotice,
     sendStaplesTestPurchaseOrder,
 } from "../lib/staples-test-fulfillment";
+import {
+    processNextStaplesTestDispatch,
+    stageStaplesTestDispatch,
+} from "../lib/staples-test-outbox";
 import { createTestPostgres } from "./support/postgres";
 
 const aviate = { domain: "NetworkID", identity: "aviate-fixture" };
@@ -628,10 +632,159 @@ test("Staples test PO, order confirmation and split ASNs are reconciled once and
         ]);
         assert.equal((await list(freshId)).attempts.length, 0);
         assert.equal(await getStaplesAttempt(admin, freshId, database), null);
+
+        let dispatches = 0;
+        const workerOptions = {
+            ...options,
+            transport: async () => {
+                dispatches++;
+                assert.equal(
+                    await processNextStaplesTestDispatch(
+                        admin,
+                        workerOptions,
+                        database,
+                    ),
+                    null,
+                );
+                return {
+                    ok: true,
+                    xml: '<cXML><Response><Status code="200" text="OK"/></Response></cXML>',
+                };
+            },
+        };
+        const stage = (id: string) =>
+            stageStaplesTestDispatch(admin, id, database);
+        const processNext = () =>
+            processNextStaplesTestDispatch(admin, workerOptions, database);
+
+        await context.test(
+            "outbox staging deduplicates and a leased job stays exclusive",
+            async () => {
+                const id = await createOrder();
+                await assert.rejects(
+                    () => stageStaplesTestDispatch(owner, id, database),
+                    /Access denied/,
+                );
+                await stage(id);
+                await stage(id);
+                assert.deepEqual(await processNext(), {
+                    orderId: id,
+                    status: "sent",
+                    attempts: 1,
+                    lastFailure: null,
+                });
+                assert.equal(await processNext(), null);
+                assert.equal(dispatches, 1);
+            },
+        );
+
+        await context.test(
+            "an expired claim can be recovered before the PO is written",
+            async () => {
+                const id = await createOrder();
+                const expiredToken = randomUUID();
+                await stage(id);
+                await query(
+                    `UPDATE staples_test_dispatch_jobs SET status='running',attempts=1,lease_token=$2,
+                    lease_until=now()-interval '1 second' WHERE order_id=$1`,
+                    [id, expiredToken],
+                );
+                await assert.rejects(
+                    () =>
+                        sendStaplesTestPurchaseOrder(
+                            admin,
+                            id,
+                            workerOptions,
+                            database,
+                            expiredToken,
+                        ),
+                    /lease expired/,
+                );
+                assert.deepEqual(await processNext(), {
+                    orderId: id,
+                    status: "sent",
+                    attempts: 2,
+                    lastFailure: null,
+                });
+                assert.equal(dispatches, 2);
+            },
+        );
+
+        await context.test(
+            "pre-dispatch failures back off and stop after the attempt limit",
+            async () => {
+                const id = await createOrder();
+                await stage(id);
+                const run = () =>
+                    processNextStaplesTestDispatch(
+                        admin,
+                        { ...workerOptions, classifications: new Map() },
+                        database,
+                    );
+                for (const attempts of [1, 2, 3]) {
+                    assert.deepEqual(await run(), {
+                        orderId: id,
+                        attempts,
+                        status: attempts === 3 ? "dead_letter" : "pending",
+                        lastFailure: "pre_dispatch_failure",
+                    });
+                    assert.equal(await processNext(), null);
+                    await query(
+                        "UPDATE staples_test_dispatch_jobs SET available_at=now() WHERE order_id=$1",
+                        [id],
+                    );
+                }
+                assert.equal(await processNext(), null);
+                assert.equal(
+                    await getStaplesAttempt(admin, id, database),
+                    null,
+                );
+                assert.equal(dispatches, 2);
+            },
+        );
+
+        await context.test(
+            "an uncertain send stays in review, then reconciles a saved receipt without another transport call",
+            async () => {
+                const id = await createOrder();
+                await stage(id);
+                fault = {
+                    statement: "UPDATE staples_test_purchase_orders",
+                    beforeWrite: true,
+                };
+                assert.deepEqual(await processNext(), {
+                    orderId: id,
+                    status: "needs_review",
+                    attempts: 1,
+                    lastFailure: "po_outcome_unknown",
+                });
+                assert.equal(await processNext(), null);
+                assert.equal(dispatches, 3);
+                const unresolved = await getStaplesAttempt(admin, id, database);
+                assert.equal(unresolved?.status, "sending");
+                await query(
+                    "UPDATE staples_test_purchase_orders SET status='received' WHERE order_id=$1",
+                    [id],
+                );
+                assert.deepEqual(await processNext(), {
+                    orderId: id,
+                    status: "sent",
+                    attempts: 2,
+                    lastFailure: null,
+                });
+                assert.equal(
+                    (await getStaplesAttempt(admin, id, database))?.payloadId,
+                    unresolved?.payloadId,
+                );
+                assert.equal(dispatches, 3);
+            },
+        );
+
         await query("UPDATE app_users SET disabled_at=now() WHERE id=$1", [
             admin.user.id,
         ]);
         await assert.rejects(() => list(), /Access denied/);
+        await assert.rejects(() => processNext(), /Access denied/);
     } finally {
         await pg.close();
     }

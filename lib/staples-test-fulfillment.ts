@@ -15,17 +15,19 @@ import {
 
 type Status = "sending" | "received" | "needs_review";
 type TestTransport = (xml: string) => Promise<{ ok: boolean; xml: string }>;
+export type StaplesTestDispatchOptions = {
+    credentials: StaplesTestCredentials;
+    units: ReadonlyMap<string, string>;
+    classifications: ReadonlyMap<string, string>;
+    transport: TestTransport;
+};
 
 export async function sendStaplesTestPurchaseOrder(
     session: AccountSession,
     orderId: string,
-    options: {
-        credentials: StaplesTestCredentials;
-        units: ReadonlyMap<string, string>;
-        classifications: ReadonlyMap<string, string>;
-        transport: TestTransport;
-    },
+    options: StaplesTestDispatchOptions,
     database?: AuthDatabase,
+    leaseToken?: string,
 ) {
     requirePermission(session, "sandbox-orders:fulfill");
     orderId = z.uuid().parse(orderId).toLowerCase();
@@ -41,6 +43,16 @@ export async function sendStaplesTestPurchaseOrder(
             orderId,
             "Staples",
         );
+        if (leaseToken) {
+            const owned = await client.query(
+                `SELECT order_id FROM staples_test_dispatch_jobs
+                 WHERE order_id=$1 AND status='running' AND lease_token=$2
+                   AND lease_until>clock_timestamp() FOR UPDATE`,
+                [orderId, leaseToken],
+            );
+            if (!owned.rows.length)
+                throw new Error("Staples test dispatch lease expired");
+        }
         const existing = await client.query<{
             status: Status;
             payload_id: string;

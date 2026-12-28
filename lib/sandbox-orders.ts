@@ -401,6 +401,12 @@ async function persistSandboxOrder(
         );
         if (checkout) {
             await client.query(
+                `INSERT INTO staples_test_dispatch_jobs(order_id)
+                 SELECT order_id FROM sandbox_fulfillment_jobs
+                 WHERE order_id=$1 AND supplier='Staples'`,
+                [orderId],
+            );
+            await client.query(
                 "DELETE FROM account_cart_items WHERE user_id=$1 AND catalog_mode='demo'",
                 [session.user.id],
             );

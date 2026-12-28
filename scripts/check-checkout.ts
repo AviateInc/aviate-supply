@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import { Pool } from "pg";
 import { decryptAuth, encryptAuth } from "../lib/auth/crypto";
 import { createAccountSession, type AuthDatabase } from "../lib/auth/session";
 import { sessionCookie, type AuthSettings } from "../lib/auth/settings";
 import { priceCart } from "../lib/cart";
 import { demoProductsById } from "../lib/demo-catalog";
 import { checkoutPriceHash, sealSandboxReview } from "../lib/sandbox-orders";
+import { processNextStaplesTestDispatch } from "../lib/staples-test-outbox";
 import {
     migrateBenchmarkDatabase,
     withBenchmarkApp,
@@ -384,6 +386,35 @@ async function main() {
                     (await database.query("SELECT id FROM orders")).rowCount,
                     0,
                 );
+                await database.query(`
+                    CREATE FUNCTION reject_staples_outbox_fixture() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN RAISE EXCEPTION 'fixture outbox write failure'; END $$;
+                    CREATE TRIGGER reject_staples_outbox_fixture BEFORE INSERT ON staples_test_dispatch_jobs
+                    FOR EACH ROW EXECUTE FUNCTION reject_staples_outbox_fixture();
+                `);
+                try {
+                    await json(await confirm(current.reviewToken), 503);
+                    assert.deepEqual(
+                        (
+                            await database.query(`SELECT
+                            (SELECT count(*)::int FROM orders) AS orders,
+                            (SELECT count(*)::int FROM sandbox_fulfillment_jobs) AS suppliers,
+                            (SELECT count(*)::int FROM staples_test_dispatch_jobs) AS dispatches`)
+                        ).rows,
+                        [{ orders: 0, suppliers: 0, dispatches: 0 }],
+                    );
+                    const cartAfterFailure = await json(
+                        await send("/api/cart"),
+                        200,
+                    );
+                    assert.equal(cartAfterFailure.revision, 3);
+                    assert.equal(cartAfterFailure.items.length, 2);
+                } finally {
+                    await database.query(`
+                        DROP TRIGGER reject_staples_outbox_fixture ON staples_test_dispatch_jobs;
+                        DROP FUNCTION reject_staples_outbox_fixture();
+                    `);
+                }
                 const responses = await Promise.all(
                     Array.from({ length: 6 }, () =>
                         confirm(current.reviewToken),
@@ -452,6 +483,85 @@ async function main() {
                     ).rowCount,
                     2,
                 );
+                assert.deepEqual(
+                    (
+                        await database.query(
+                            "SELECT order_id,supplier,status,attempts FROM staples_test_dispatch_jobs",
+                        )
+                    ).rows,
+                    [
+                        {
+                            order_id: orderId,
+                            supplier: "Staples",
+                            status: "pending",
+                            attempts: 0,
+                        },
+                    ],
+                );
+                const workerPool = new Pool({
+                    connectionString: databaseUrl,
+                    max: 4,
+                });
+                try {
+                    const identity = {
+                        domain: "NetworkID",
+                        identity: "checkout-fixture",
+                    };
+                    const admin = {
+                        user: {
+                            id: buyer.id,
+                            email: "checkout-buyer@example.test",
+                            name: "Fixture administrator",
+                            emailVerified: true,
+                        },
+                        organizations: [],
+                        roles: ["platform-admin"],
+                    };
+                    let transmissions = 0;
+                    const runWorker = () =>
+                        processNextStaplesTestDispatch(
+                            admin,
+                            {
+                                credentials: {
+                                    from: identity,
+                                    to: identity,
+                                    sender: identity,
+                                    secret: "fixture-secret",
+                                },
+                                units: new Map([["carton", "CT"]]),
+                                classifications: new Map([
+                                    ["DEMO-ST-001", "14111507"],
+                                ]),
+                                transport: async () => {
+                                    transmissions++;
+                                    return {
+                                        ok: true,
+                                        xml: '<cXML><Response><Status code="200" text="OK"/></Response></cXML>',
+                                    };
+                                },
+                            },
+                            workerPool,
+                        );
+                    assert.deepEqual(
+                        (await Promise.all([runWorker(), runWorker()])).filter(
+                            Boolean,
+                        ),
+                        [
+                            {
+                                orderId,
+                                status: "sent",
+                                attempts: 1,
+                                lastFailure: null,
+                            },
+                        ],
+                    );
+                    assert.equal(transmissions, 1);
+                    console.log(
+                        "PASS checkout stages one durable PO and competing workers transmit it once",
+                    );
+                } finally {
+                    await workerPool.end();
+                }
                 console.log(
                     "PASS shipping and billing ownership, stale address/cart/pricing, unavailable items, membership and six concurrent confirmations of one sandbox order",
                 );

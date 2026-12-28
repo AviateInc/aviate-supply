@@ -293,6 +293,7 @@ ST-05 has an offline PO, order confirmation and ASN round trip. A sandbox order'
 - [x] OPS-01: Define the order/payment/PO/fulfillment state machines and permitted transitions, including uncertain PO responses, supplier rejections and split shipments. [Order lifecycle](order-lifecycle.md)
 - [ ] OPS-02: Route eligible order lines to Grainger or Staples while retaining one customer-facing order and supplier-specific fulfillment records.
 - [ ] OPS-03: Implement a durable PostgreSQL-backed job/outbox boundary with retries, deduplication, dead-letter handling and reconciliation; Redis cache eviction must not lose orders.
+    - [x] Persist and process the Staples sandbox dispatch outbox, with bounded pre-dispatch retries, recovery of expired leases, and reconciliation of uncertain sends. [Staples test dispatch outbox](staples-cxml-test.md#test-dispatch-outbox)
 - [ ] OPS-04: Handle supplier rejections, changed availability, backorders, partial shipments and approved substitutions with customer communication.
 - [ ] OPS-05: Track supplier references, shipment lines, tracking numbers and expected delivery updates.
 - [ ] OPS-06: Coordinate cancellations and refunds with actual supplier/payment state and prevent double credits.
