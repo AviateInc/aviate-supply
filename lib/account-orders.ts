@@ -14,9 +14,9 @@ export const orderStatusLabels = {
 } as const;
 
 type OrderStatus = keyof typeof orderStatusLabels;
-export type AccountOrdersQuery = Partial<
-    Record<"q" | "status" | "from" | "to" | "page", string | string[]>
->;
+
+export type AccountOrdersQuery = Partial<Record<"q" | "status" | "from" | "to" | "page", string | string[]>>;
+
 const validDate = z.iso.date().refine((date) => !date.startsWith("0000"));
 
 type OrderSummary = {
@@ -25,6 +25,7 @@ type OrderSummary = {
     subtotal_cents: string;
     status: OrderStatus;
 };
+
 type OrderReceipt = OrderSummary & {
     lines: {
         id: string;
@@ -36,6 +37,7 @@ type OrderReceipt = OrderSummary & {
         unit_price_cents: number;
     }[];
 };
+
 type OrderDetail = OrderReceipt & {
     organization_id: string | null;
     packages: SandboxPackage[];
@@ -57,25 +59,15 @@ const savedLines = `COALESCE((SELECT jsonb_agg(line ORDER BY line.supplier,line.
     FROM order_items WHERE order_id=o.id
 ) line),'[]')`;
 
-export async function getAccountOrderReceipt(
-    session: AccountSession,
-    orderId: string,
-    database: Pick<AuthDatabase, "query"> = db(),
-) {
+export async function getAccountOrderReceipt(session: AccountSession, orderId: string, database: Pick<AuthDatabase, "query"> = db()) {
     if (!z.uuid().safeParse(orderId).success) return null;
-    const {
-        rows: [order],
-    } = await database.query<OrderReceipt>(
-        `SELECT o.id,o.created_at,o.subtotal_cents,o.status,${savedLines} AS lines ${ownedOrders} AND o.id=$2`,
-        [session.user.id, orderId],
-    );
+    
+    const { rows: [order] } = await database.query<OrderReceipt>(`SELECT o.id,o.created_at,o.subtotal_cents,o.status,${savedLines} AS lines ${ownedOrders} AND o.id=$2`, [session.user.id, orderId]);
+    
     return order ?? null;
 }
 
-export async function recentAccountOrders(
-    session: AccountSession,
-    database: Pick<AuthDatabase, "query"> = db(),
-) {
+export async function recentAccountOrders(session: AccountSession, database: Pick<AuthDatabase, "query"> = db()) {
     return (
         await database.query<OrderSummary>(
             `SELECT o.id,o.created_at,o.subtotal_cents,o.status ${ownedOrders}
@@ -85,10 +77,7 @@ export async function recentAccountOrders(
     ).rows;
 }
 
-export async function openAccountShipments(
-    session: AccountSession,
-    database: Pick<AuthDatabase, "query"> = db(),
-) {
+export async function openAccountShipments(session: AccountSession, database: Pick<AuthDatabase, "query"> = db()) {
     return (
         await database.query<{
             orderId: string;
@@ -115,38 +104,17 @@ export async function openAccountShipments(
     ).rows;
 }
 
-export async function listAccountOrders(
-    session: AccountSession,
-    input: AccountOrdersQuery,
-    database: Pick<AuthDatabase, "query"> = db(),
-) {
+export async function listAccountOrders(session: AccountSession, input: AccountOrdersQuery, database: Pick<AuthDatabase, "query"> = db()) {
     const pageSize = 25;
-    const requestedPage =
-        typeof input.page === "string" ? Number(input.page) : 1;
-    const page =
-        Number.isSafeInteger(requestedPage) && requestedPage > 0
-            ? Math.min(requestedPage, 10_000)
-            : 1;
-    const query =
-        typeof input.q === "string"
-            ? input.q.replaceAll("\0", "").trim().slice(0, 100)
-            : "";
-    const status =
-        typeof input.status === "string" &&
-        Object.hasOwn(orderStatusLabels, input.status)
-            ? input.status
-            : "";
+    const requestedPage = typeof input.page === "string" ? Number(input.page) : 1;
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 10_000) : 1;
+    const query = typeof input.q === "string" ? input.q.replaceAll("\0", "").trim().slice(0, 100) : "";
+    const status = typeof input.status === "string" && Object.hasOwn(orderStatusLabels, input.status) ? input.status : "";
     const from = validDate.safeParse(input.from).data ?? "";
     const to = validDate.safeParse(input.to).data ?? "";
     const filters = { query, status, from, to };
-    const error =
-        (input.from && !from) || (input.to && !to)
-            ? "Enter valid start and end dates."
-            : from && to && from > to
-              ? "The start date must be on or before the end date."
-              : input.status && !status
-                ? "Select a valid order status."
-                : null;
+    const error = (input.from && !from) || (input.to && !to) ? "Enter valid start and end dates." : from && to && from > to ? "The start date must be on or before the end date." : input.status && !status ? "Select a valid order status." : null;
+
     if (error) return { orders: [], filters, page, hasNext: false, error };
 
     const { rows } = await database.query<OrderSummary>(
@@ -170,6 +138,7 @@ export async function listAccountOrders(
             to || null,
         ],
     );
+
     return {
         orders: rows.slice(0, pageSize),
         filters,
@@ -179,15 +148,9 @@ export async function listAccountOrders(
     };
 }
 
-export async function getAccountOrder(
-    session: AccountSession,
-    orderId: string,
-    database: Pick<AuthDatabase, "query"> = db(),
-) {
+export async function getAccountOrder(session: AccountSession, orderId: string, database: Pick<AuthDatabase, "query"> = db()) {
     if (!z.uuid().safeParse(orderId).success) return null;
-    const {
-        rows: [order],
-    } = await database.query<OrderDetail>(
+    const { rows: [order] } = await database.query<OrderDetail>(
         `WITH owned_order AS (
             SELECT o.id,o.created_at,o.subtotal_cents,o.status,o.organization_id ${ownedOrders} AND o.id=$2
          ) SELECT o.*, (${sandboxPackagesSql("o.id")}) AS packages,
@@ -203,5 +166,6 @@ export async function getAccountOrder(
          FROM owned_order o`,
         [session.user.id, orderId],
     );
+
     return order ?? null;
 }
