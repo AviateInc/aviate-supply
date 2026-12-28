@@ -98,6 +98,8 @@ try {
         "/admin",
         "/admin/organizations",
         "/admin/platform-status",
+        "/admin/staples-reconciliation",
+        "/admin/staples-reconciliation/00000000-0000-0000-0000-000000000001",
         "/account/addresses",
         "/admin/organizations/00000000-0000-0000-0000-000000000001",
         "/account/organizations/00000000-0000-0000-0000-000000000001",

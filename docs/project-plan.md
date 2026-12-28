@@ -246,6 +246,7 @@ The Finance workspace implements scope-checked sandbox eCommerce metrics, an ord
 - [ ] ST-04: Implement validated, staged catalog ingestion with product updates/deletions, duplicate-file detection and reconciliation.
 - [ ] ST-05: Implement agreed PO/order acknowledgments, invoice and shipment/ASN workflows with durable document receipt and deduplication.
 - [ ] ST-06: Build file/document queues, quarantine/rejection reasons, retry controls and alerting with payload/credential redaction.
+    - [x] ST-06 / ADM-09 visibility. Platform administrators can review saved Staples test PO attempts, confirmation estimates and split ASNs, and filter unresolved sends and shipment discrepancies. [Staples reconciliation](staples-cxml-test.md#reconciliation-workspace)
 - [ ] ST-07: Validate purchasing, partial fulfillment, cancellations/returns, invoices and reconciliation in Staples end-to-end testing.
 
 ST-05 has an offline PO, order confirmation and ASN round trip. A sandbox order's Staples lines can be sent through a mock transport. Confirmations record accepted quantities and estimates, and authenticated test ship notices update split-package quantities in Your Orders. At the December 18, 2026 check-in, Aviate confirmed receipt of the test connection details and the PO and ASN samples. Penny supplied the cXML order confirmation sample in her follow-up. [Staples offline integration](staples-cxml-test.md)
@@ -289,7 +290,7 @@ ST-05 has an offline PO, order confirmation and ASN round trip. A sandbox order'
 
 ## 9. Fulfillment, returns and reconciliation — P1
 
-- [ ] OPS-01: Define the order/payment/PO/fulfillment state machines and permitted transitions.
+- [x] OPS-01: Define the order/payment/PO/fulfillment state machines and permitted transitions, including uncertain PO responses, supplier rejections and split shipments. [Order lifecycle](order-lifecycle.md)
 - [ ] OPS-02: Route eligible order lines to Grainger or Staples while retaining one customer-facing order and supplier-specific fulfillment records.
 - [ ] OPS-03: Implement a durable PostgreSQL-backed job/outbox boundary with retries, deduplication, dead-letter handling and reconciliation; Redis cache eviction must not lose orders.
 - [ ] OPS-04: Handle supplier rejections, changed availability, backorders, partial shipments and approved substitutions with customer communication.

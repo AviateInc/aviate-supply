@@ -1,6 +1,7 @@
 import { can } from "./auth/permissions";
 import type { AccountSession } from "./auth/session";
 import { sandboxOrdersEnabled } from "./sandbox-orders";
+import { staplesReconciliationPath } from "./staples-reconciliation";
 
 export function staffNavigation(session: AccountSession | null) {
     if (!can(session, "workspace:view")) return [];
@@ -11,6 +12,14 @@ export function staffNavigation(session: AccountSession | null) {
             : []),
         ...(sandboxOrdersEnabled() && can(session, "sandbox-orders:read")
             ? [{ href: "/admin/sandbox-orders", label: "Sandbox orders" }]
+            : []),
+        ...(can(session, "sandbox-orders:read")
+            ? [
+                  {
+                      href: staplesReconciliationPath,
+                      label: "Staples reconciliation",
+                  },
+              ]
             : []),
         ...(can(session, "platform-status:read")
             ? [{ href: "/admin/platform-status", label: "Platform status" }]

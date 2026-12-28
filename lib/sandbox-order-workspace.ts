@@ -35,7 +35,7 @@ type FulfillmentEvent = {
     actor: string;
 };
 
-async function workspaceDatabase(
+export async function sandboxWorkspaceDatabase(
     session: AccountSession | null,
     database?: AuthDatabase,
 ) {
@@ -57,7 +57,7 @@ export async function listSandboxOrders(
     requestedPage: number,
     database?: AuthDatabase,
 ) {
-    const connection = await workspaceDatabase(session, database);
+    const connection = await sandboxWorkspaceDatabase(session, database);
     const pageSize = 25;
     const page =
         Number.isSafeInteger(requestedPage) && requestedPage > 0
@@ -95,7 +95,7 @@ export async function getSandboxOrder(
     orderId: string,
     database?: AuthDatabase,
 ) {
-    const connection = await workspaceDatabase(session, database);
+    const connection = await sandboxWorkspaceDatabase(session, database);
     if (!z.uuid().safeParse(orderId).success) return null;
 
     const {

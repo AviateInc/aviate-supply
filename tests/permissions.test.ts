@@ -61,6 +61,7 @@ test("staff sign-in return paths are explicitly allowed while external and arbit
         "/admin",
         "/admin/organizations",
         "/admin/sandbox-orders",
+        "/admin/staples-reconciliation",
         "/admin/platform-status",
     ])
         assert.equal(safeReturnTo(target), target);

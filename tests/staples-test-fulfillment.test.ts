@@ -6,6 +6,12 @@ import { getAccountOrder } from "../lib/account-orders";
 import type { AccountSession, AuthDatabase } from "../lib/auth/session";
 import { packageProgress } from "../lib/sandbox-packages";
 import {
+    getStaplesAttempt,
+    listStaplesAttempts,
+    staplesReviewReasons,
+    staplesStalledMinutes,
+} from "../lib/staples-reconciliation";
+import {
     receiveStaplesTestOrderConfirmation,
     receiveStaplesTestShipNotice,
     sendStaplesTestPurchaseOrder,
@@ -345,6 +351,9 @@ test("Staples test PO, order confirmation and split ASNs are reconciled once and
         );
         const shipment = await receive(first);
         assert.equal(shipment.replayed, false);
+        const balanced = await getStaplesAttempt(admin, orderId, database);
+        assert.ok(balanced);
+        assert.deepEqual(staplesReviewReasons(balanced), []);
         assert.deepEqual(await receive(first), { ...shipment, replayed: true });
         await assert.rejects(
             () => receive(notice(orderId, "P1", 1)),
@@ -398,6 +407,109 @@ test("Staples test PO, order confirmation and split ASNs are reconciled once and
             replayed: true,
         });
         assert.equal(transmissions, 1);
+
+        await assert.rejects(
+            () => getStaplesAttempt(owner, orderId, database),
+            /Access denied/,
+        );
+        await assert.rejects(
+            () =>
+                listStaplesAttempts(
+                    session(admin.user.id, ["fulfillment"]),
+                    { requestedPage: 1, reviewOnly: false, search: "" },
+                    database,
+                ),
+            /Access denied/,
+        );
+        assert.equal(
+            await getStaplesAttempt(admin, "bad-reference", database),
+            null,
+        );
+        const detail = await getStaplesAttempt(admin, orderId, database);
+        assert.ok(detail);
+        assert.equal(detail.payloadId, sent.payloadId);
+        assert.deepEqual(detail.lines, [
+            {
+                number: 1,
+                sku: "MOCK-ST-1",
+                uom: "CT",
+                ordered: 4,
+                confirmed: 2,
+                shipped: 4,
+            },
+        ]);
+        assert.equal(detail.confirmations[0].reference, "C1");
+        assert.equal(detail.confirmations[0].payloadId, "mock-confirm-payload");
+        assert.equal(detail.confirmations[0].items[0].line, 1);
+        assert.equal(
+            Date.parse(detail.confirmations[0].items[0].estimatedDeliveryAt!),
+            Date.parse("2026-12-21T17:00:00Z"),
+        );
+        assert.deepEqual(
+            detail.shipments.map((parcel) => [
+                parcel.payloadId,
+                parcel.tracking,
+                parcel.items,
+            ]),
+            [
+                ["mock-asn-P1", "TRACK-P1", [{ line: 1, quantity: 2 }]],
+                ["mock-asn-P2", "TRACK-P2", [{ line: 1, quantity: 2 }]],
+            ],
+        );
+        assert.deepEqual(staplesReviewReasons(detail), [
+            "Shipped quantity exceeds recorded confirmation",
+        ]);
+        assert.doesNotMatch(
+            JSON.stringify(detail),
+            /Example & Co|mock-po-secret|mock-confirm-secret|mock-asn-secret|unitCents|document_hash|notice_hash/,
+        );
+        assert.deepEqual(
+            staplesReviewReasons(
+                (await getStaplesAttempt(admin, uncertainId, database))!,
+            ),
+            ["PO response needs reconciliation"],
+        );
+        const staleId = await createOrder();
+        const freshId = await createOrder();
+        await query(
+            `INSERT INTO staples_test_purchase_orders(order_id,payload_id,status,lines,submitted_at)
+             VALUES ($1,$2,'sending','[]',now()-make_interval(mins=>$5)),
+                    ($3,$4,'sending','[]',now())`,
+            [
+                staleId,
+                randomUUID(),
+                freshId,
+                randomUUID(),
+                staplesStalledMinutes + 1,
+            ],
+        );
+        const list = (search = "", reviewOnly = false) =>
+            listStaplesAttempts(
+                admin,
+                { requestedPage: 1, search, reviewOnly },
+                database,
+            );
+        assert.deepEqual(
+            (await list("", true)).attempts.map((po) => po.orderId).sort(),
+            [orderId, staleId, uncertainId].sort(),
+        );
+        assert.equal((await list("TRACK-P2")).attempts[0].orderId, orderId);
+        assert.equal(
+            (await list("mock-confirm-payload")).attempts[0].orderId,
+            orderId,
+        );
+        assert.equal((await list(sent.payloadId)).attempts[0].orderId, orderId);
+        assert.equal((await list(freshId)).attempts[0].stalled, false);
+        assert.equal((await list(staleId)).attempts[0].stalled, true);
+        await query("UPDATE orders SET is_sandbox=false WHERE id=$1", [
+            freshId,
+        ]);
+        assert.equal((await list(freshId)).attempts.length, 0);
+        assert.equal(await getStaplesAttempt(admin, freshId, database), null);
+        await query("UPDATE app_users SET disabled_at=now() WHERE id=$1", [
+            admin.user.id,
+        ]);
+        await assert.rejects(() => list(), /Access denied/);
     } finally {
         await pg.close();
     }

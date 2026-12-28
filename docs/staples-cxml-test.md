@@ -18,3 +18,9 @@ The offline entry points have no public HTTP route or configured supplier transp
 2. Obtain one Staples-approved test SKU and its ordering unit, pack, UNSPSC and test price. Verify the Washington ship-to, billing details, taxes, freight and expected PO total against the supplier test profile.
 3. Prepare the one-line test PO and review its XML with the approved data. Capture Aviate's PO number, payload ID, and Staples' response when the authorized test submission runs. If the response is uncertain, reconcile with Staples before resending.
 4. Have Staples validate its PO mapping. Reconcile the cXML and email confirmations and subsequent split ASNs against the same Aviate PO.
+
+## Reconciliation workspace
+
+Platform administrators can open **Admin → Staples reconciliation** to review recorded test transactions. Search by Aviate PO, cXML payload, confirmation, shipment or tracking reference. The detail shows ordered, confirmed, shipped and remaining quantities, plus the confirmation estimates and shipment details. All timestamps display in Pacific Time.
+
+**Needs review only** shows attempts with uncertain responses, attempts still marked Sending after 15 minutes, and lines whose shipped quantity exceeds the recorded confirmation. Compare the original PO and document references with the supplier’s records before taking action. The workspace is read-only and displays selected fields from the saved records. Partner transport, quarantine, alerts and authorized retry controls remain open under ST-06 and ADM-09.
