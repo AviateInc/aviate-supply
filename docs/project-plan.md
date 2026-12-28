@@ -248,7 +248,25 @@ The Finance workspace implements scope-checked sandbox eCommerce metrics, an ord
 - [ ] ST-06: Build file/document queues, quarantine/rejection reasons, retry controls and alerting with payload/credential redaction.
 - [ ] ST-07: Validate purchasing, partial fulfillment, cancellations/returns, invoices and reconciliation in Staples end-to-end testing.
 
-ST-05 now has an offline PO and ASN round trip. A sandbox order's Staples lines can be sent through a mock transport, and authenticated test ship notices update split-package quantities in Your Orders. The live PO acknowledgment, invoice and shipment workflows remain open. Staples still needs to confirm the test PO endpoint, ASN delivery, and the partner rules for the purchase order. [Staples offline integration](staples-cxml-test.md)
+ST-05 has an offline PO, order confirmation and ASN round trip. A sandbox order's Staples lines can be sent through a mock transport. Confirmations record accepted quantities and estimates, and authenticated test ship notices update split-package quantities in Your Orders. At the December 18, 2026 check-in, Aviate confirmed receipt of the test connection details and the PO and ASN samples. Penny supplied the cXML order confirmation sample in her follow-up. [Staples offline integration](staples-cxml-test.md)
+
+#### Staples onboarding TODOs
+
+**First test PO**
+
+- [ ] **ST-02a (Aviate engineering)** Verify the received Staples test connection details, configure the test PO sender using secret references, and check that it uses the test environment. Confirm the return channel, destination and credential profile for cXML confirmations and ASNs with Penny.
+- [ ] **ST-03a (Penny and Chris, Staples)** Provide one approved Staples SKU with its unit, pack, classification and test pricing details for the first PO. Track the full approved catalog and feed format separately under ST-01 and ST-04.
+- [ ] **ST-05a (Aviate engineering)** Prepare one Washington test PO with that SKU, a stable Aviate PO number, a ship-to address supplied in the PO, and reviewed billing and totals. Validate the XML and record the PO number and payload ID for reconciliation.
+- [ ] **ST-07a (Dayne, Aviate)** Submit the authorized test PO to the verified Staples test endpoint and record the result. Penny's recap lists January 1, 2027 as the submission target.
+- [ ] **ST-07b (Penny, Staples)** Build and validate Staples' inbound PO mapping from the test PO. Confirm the ship-to is read from the PO and outbound transactions reference Aviate's PO number. Review progress at the planned first-week-of-January check-in.
+
+**Confirmation, shipment and invoice**
+
+- [x] **ST-05b (Aviate engineering)** Build and test the cXML `ConfirmationRequest` receiver offline. Authenticate the sender, match Aviate's PO and original payload and line references, and deduplicate by confirmation and payload IDs. Record confirmed quantities and supplier estimates separately from technical PO receipt and actual shipment quantities.
+- [ ] **ST-05c (Aviate operations)** Choose a designated confirmation mailbox or a per-PO email address and confirm the choice with Penny. Include the confirmed email field in the PO if per-PO delivery is selected.
+- [ ] **ST-07c (Aviate and Staples)** After Staples validates the PO mapping, test and reconcile both email and cXML confirmations against the original PO. Test cXML ASNs against the same PO, including split packages, tracking and duplicate notices.
+- [ ] **ST-05d (Aviate finance and Staples)** Agree on PDF invoice delivery, required references and access. Verify a test invoice can be matched to the PO and reviewed by authorized staff.
+- [ ] **ST-03b (Aviate finance)** Confirm the Washington tax-exemption treatment for the pilot with Staples. Check which exemption documents Staples needs before expanding into additional states.
 
 **Supplier acceptance:** approved content/prices reach the catalog, an accepted customer order/PO is transmitted once through the agreed channel, and acknowledgment/shipment/invoice records reconcile.
 

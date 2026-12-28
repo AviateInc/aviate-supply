@@ -14,6 +14,50 @@ const header = z.object({
     To: z.object({ Credential: credential }),
     Sender: z.object({ Credential: credential.extend({ SharedSecret: text }) }),
 });
+const newTestRequest = { "@_deploymentMode": z.literal("test").optional() };
+const testTimestamp = z.iso.datetime({ offset: true });
+const confirmationNumber = z
+    .string()
+    .regex(/^\d{1,12}$/)
+    .transform(Number)
+    .pipe(z.number().int().positive().max(999_999_999));
+const confirmation = z.object({
+    cXML: z.object({
+        "@_payloadID": text,
+        Header: header,
+        Request: z.object({
+            ...newTestRequest,
+            ConfirmationRequest: z.object({
+                ConfirmationHeader: z.object({
+                    "@_confirmID": text,
+                    "@_operation": z.literal("new"),
+                    "@_type": z.literal("accept"),
+                    "@_noticeDate": testTimestamp,
+                }),
+                OrderReference: z.object({
+                    "@_orderID": z.uuid(),
+                    DocumentReference: z.object({ "@_payloadID": z.uuid() }),
+                }),
+                ConfirmationItem: z
+                    .array(
+                        z.object({
+                            "@_lineNumber": confirmationNumber,
+                            "@_quantity": confirmationNumber,
+                            UnitOfMeasure: text,
+                            ConfirmationStatus: z.object({
+                                "@_type": z.literal("accept"),
+                                "@_quantity": confirmationNumber,
+                                "@_shipmentDate": testTimestamp.optional(),
+                                "@_deliveryDate": testTimestamp.optional(),
+                            }),
+                        }),
+                    )
+                    .min(1)
+                    .max(100),
+            }),
+        }),
+    }),
+});
 const item = z.object({
     "@_lineNumber": z
         .string()
@@ -31,7 +75,7 @@ const request = z.object({
         "@_payloadID": text,
         Header: header,
         Request: z.object({
-            "@_deploymentMode": z.literal("test").optional(),
+            ...newTestRequest,
             ShipNoticeRequest: z.object({
                 ShipNoticeHeader: z.object({
                     "@_operation": z.literal("new").optional(),
@@ -95,7 +139,8 @@ function readXml(xml: string): unknown {
         ignoreAttributes: false,
         parseTagValue: false,
         parseAttributeValue: false,
-        isArray: (name) => name === "ShipNoticeItem",
+        isArray: (name) =>
+            name === "ShipNoticeItem" || name === "ConfirmationItem",
     }).parse(xml);
 }
 
@@ -153,19 +198,11 @@ export function staplesTestPoReceived(xml: string) {
     return schema.safeParse(readXml(xml)).success;
 }
 
-export function parseStaplesTestNotice(
-    xml: string,
-    options: {
-        credentials: StaplesTestCredentials;
-        localShipmentOffset?: string;
-    },
+function requireCredentials(
+    envelope: z.infer<typeof header>,
+    credentials: StaplesTestCredentials,
+    document: "ship notice" | "order confirmation",
 ) {
-    const { credentials } = options;
-    const parsed = request.safeParse(readXml(xml));
-    if (!parsed.success)
-        throw new Error("Unsupported Staples test ship notice");
-    const root = parsed.data.cXML;
-    const envelope = root.Header;
     const matches = (
         received: z.infer<typeof credential>,
         expected: Identity,
@@ -181,11 +218,73 @@ export function parseStaplesTestNotice(
             credentials.secret,
         )
     ) {
-        throw new Error("Staples test ship notice credentials did not match");
+        throw new Error(`Staples test ${document} credentials did not match`);
     }
+}
+
+export function parseStaplesTestConfirmation(
+    xml: string,
+    credentials: StaplesTestCredentials,
+) {
+    if (Buffer.byteLength(xml) > 256_000)
+        throw new Error("Invalid Staples test XML");
+    // Strip the sample's exact external declaration before parsing, without resolving it.
+    const safeXml = xml.replace(
+        /^(\s*(?:<\?xml\s+[^<>]*\?>\s*)?)<!DOCTYPE\s+cXML\s+SYSTEM\s+(["'])http:\/\/xml\.cxml\.org\/schemas\/cxml\/1\.2\.008\/Fulfill\.dtd\2\s*>/i,
+        "$1",
+    );
+    const parsed = confirmation.safeParse(readXml(safeXml));
+    if (!parsed.success)
+        throw new Error("Unsupported Staples test order confirmation");
+    const root = parsed.data.cXML;
+    requireCredentials(root.Header, credentials, "order confirmation");
+    const document = root.Request.ConfirmationRequest;
+    const iso = (date: string) => new Date(date).toISOString();
+    const items = document.ConfirmationItem.map((item) => {
+        const status = item.ConfirmationStatus;
+        return {
+            lineNumber: item["@_lineNumber"],
+            quantity: item["@_quantity"],
+            uom: item.UnitOfMeasure,
+            acceptedQuantity: status["@_quantity"],
+            estimatedShipAt: status["@_shipmentDate"]
+                ? iso(status["@_shipmentDate"])
+                : null,
+            estimatedDeliveryAt: status["@_deliveryDate"]
+                ? iso(status["@_deliveryDate"])
+                : null,
+        };
+    }).sort((a, b) => a.lineNumber - b.lineNumber);
+    if (new Set(items.map((item) => item.lineNumber)).size !== items.length)
+        throw new Error("Duplicate Staples test confirmation line");
+    return {
+        payloadId: root["@_payloadID"],
+        orderId: document.OrderReference["@_orderID"].toLowerCase(),
+        poPayloadId:
+            document.OrderReference.DocumentReference[
+                "@_payloadID"
+            ].toLowerCase(),
+        confirmationId: document.ConfirmationHeader["@_confirmID"],
+        noticeAt: iso(document.ConfirmationHeader["@_noticeDate"]),
+        items,
+    };
+}
+
+export function parseStaplesTestNotice(
+    xml: string,
+    options: {
+        credentials: StaplesTestCredentials;
+        localShipmentOffset?: string;
+    },
+) {
+    const parsed = request.safeParse(readXml(xml));
+    if (!parsed.success)
+        throw new Error("Unsupported Staples test ship notice");
+    const root = parsed.data.cXML;
+    requireCredentials(root.Header, options.credentials, "ship notice");
     const notice = root.Request.ShipNoticeRequest;
     const shipmentDate = notice.ShipNoticeHeader["@_shipmentDate"];
-    const timestamp = z.iso.datetime({ offset: true });
+    const timestamp = testTimestamp;
     const dated = timestamp.safeParse(shipmentDate).success
         ? shipmentDate
         : shipmentDate + (options.localShipmentOffset ?? "");

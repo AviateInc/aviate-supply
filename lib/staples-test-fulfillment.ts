@@ -5,6 +5,7 @@ import type { AccountSession, AuthDatabase } from "./auth/session";
 import { db } from "./db";
 import { lockSandboxFulfillmentJob } from "./sandbox-fulfillment";
 import {
+    parseStaplesTestConfirmation,
     parseStaplesTestNotice,
     staplesTestOrderXml,
     staplesTestPoReceived,
@@ -120,6 +121,103 @@ export async function sendStaplesTestPurchaseOrder(
         [orderId, status],
     );
     return { status, payloadId, replayed: false };
+}
+
+export async function receiveStaplesTestOrderConfirmation(
+    xml: string,
+    credentials: StaplesTestCredentials,
+    database?: AuthDatabase,
+) {
+    const document = parseStaplesTestConfirmation(xml, credentials);
+    const hash = createHash("sha256")
+        .update(JSON.stringify(document))
+        .digest("hex");
+    const client = await (database ?? db()).connect();
+    try {
+        await client.query("BEGIN");
+        const {
+            rows: [po],
+        } = await client.query<{ lines: StaplesTestLine[] }>(
+            `SELECT p.lines FROM staples_test_purchase_orders p
+             JOIN orders o ON o.id=p.order_id
+             WHERE p.order_id=$1 AND p.payload_id=$2 AND p.status='received'
+               AND o.is_sandbox AND o.status<>'cancelled' FOR UPDATE OF p,o`,
+            [document.orderId, document.poPayloadId],
+        );
+        if (!po)
+            throw new Error(
+                "No matching Staples test PO for order confirmation",
+            );
+        const existing = await client.query<{
+            id: string;
+            document_hash: string;
+        }>(
+            `SELECT id,document_hash FROM staples_test_confirmations
+             WHERE payload_id=$1 OR (order_id=$2 AND confirmation_id=$3)`,
+            [document.payloadId, document.orderId, document.confirmationId],
+        );
+        if (existing.rows.length) {
+            if (
+                existing.rows.length !== 1 ||
+                existing.rows[0].document_hash !== hash
+            )
+                throw new Error("Conflicting Staples test order confirmation");
+            await client.query("COMMIT");
+            return { confirmationId: existing.rows[0].id, replayed: true };
+        }
+        const items = document.items.map((item) => {
+            const line = po.lines[item.lineNumber - 1];
+            if (!line || line.uom !== item.uom)
+                throw new Error(
+                    "Staples test confirmation line does not match the PO",
+                );
+            if (
+                item.acceptedQuantity > item.quantity ||
+                item.quantity > line.quantity
+            )
+                throw new Error(
+                    "Staples test confirmation quantity exceeds the line quantity",
+                );
+            return {
+                order_item_id: line.id,
+                confirmed_quantity: item.acceptedQuantity,
+                estimated_ship_at: item.estimatedShipAt,
+                estimated_delivery_at: item.estimatedDeliveryAt,
+            };
+        });
+        const result = await client.query<{ id: string }>(
+            `INSERT INTO staples_test_confirmations
+                (order_id,payload_id,confirmation_id,document_hash,notice_at)
+             VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,
+            [
+                document.orderId,
+                document.payloadId,
+                document.confirmationId,
+                hash,
+                document.noticeAt,
+            ],
+        );
+        const id = result.rows[0]?.id;
+        if (!id) throw new Error("Conflicting Staples test order confirmation");
+        const saved = await client.query<{ order_item_id: string }>(
+            `INSERT INTO staples_test_confirmation_items
+                (confirmation_id,order_item_id,confirmed_quantity,estimated_ship_at,estimated_delivery_at)
+             SELECT $1,order_item_id,confirmed_quantity,estimated_ship_at,estimated_delivery_at
+             FROM jsonb_to_recordset($2::jsonb) AS lines
+                (order_item_id uuid,confirmed_quantity integer,estimated_ship_at timestamptz,estimated_delivery_at timestamptz)
+             ON CONFLICT (order_item_id) DO NOTHING RETURNING order_item_id`,
+            [id, JSON.stringify(items)],
+        );
+        if (saved.rows.length !== items.length)
+            throw new Error("A Staples test PO line is already confirmed");
+        await client.query("COMMIT");
+        return { confirmationId: id, replayed: false };
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 }
 
 export async function receiveStaplesTestShipNotice(

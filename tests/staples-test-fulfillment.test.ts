@@ -6,6 +6,7 @@ import { getAccountOrder } from "../lib/account-orders";
 import type { AccountSession, AuthDatabase } from "../lib/auth/session";
 import { packageProgress } from "../lib/sandbox-packages";
 import {
+    receiveStaplesTestOrderConfirmation,
     receiveStaplesTestShipNotice,
     sendStaplesTestPurchaseOrder,
 } from "../lib/staples-test-fulfillment";
@@ -61,7 +62,33 @@ function notice(orderId: string, id: string, quantity: number) {
     </cXML>`;
 }
 
-test("Staples test PO and split ASNs are reconciled once and shown only to the order owner", async () => {
+function confirmation(orderId: string, poPayloadId: string) {
+    return `<?xml version="1.0"?>
+    <!DOCTYPE cXML SYSTEM "http://xml.cXML.org/schemas/cXML/1.2.008/Fulfill.dtd">
+    <cXML payloadID="mock-confirm-payload">
+      <Header>
+        <From><Credential domain="NetworkID"><Identity>staples-fixture</Identity></Credential></From>
+        <To><Credential domain="NetworkID"><Identity>aviate-fixture</Identity></Credential></To>
+        <Sender><Credential domain="NetworkID"><Identity>staples-fixture</Identity><SharedSecret>mock-confirm-secret</SharedSecret></Credential></Sender>
+      </Header>
+      <Request>
+        <ConfirmationRequest>
+          <ConfirmationHeader confirmID="C1" operation="new" type="accept" noticeDate="2026-12-18T09:00:00-08:00"/>
+          <OrderReference orderID="${orderId}">
+            <DocumentReference payloadID="${poPayloadId}"/>
+          </OrderReference>
+          <ConfirmationItem quantity="0000004" lineNumber="00001">
+            <UnitOfMeasure>CT</UnitOfMeasure>
+            <ConfirmationStatus quantity="0000002" type="accept"
+              shipmentDate="2026-12-19T09:00:00-08:00"
+              deliveryDate="2026-12-21T09:00:00-08:00"/>
+          </ConfirmationItem>
+        </ConfirmationRequest>
+      </Request>
+    </cXML>`;
+}
+
+test("Staples test PO, order confirmation and split ASNs are reconciled once and shipments are scoped to the owner", async () => {
     const pg = createTestPostgres();
     const query = pg.query.bind(pg);
     const database = {
@@ -140,6 +167,12 @@ test("Staples test PO and split ASNs are reconciled once and shown only to the o
             sendStaplesTestPurchaseOrder(admin, id, options, database);
         const receive = (xml: string) =>
             receiveStaplesTestShipNotice(xml, incoming, database);
+        const confirm = (xml: string) =>
+            receiveStaplesTestOrderConfirmation(
+                xml,
+                { ...incoming.credentials, secret: "mock-confirm-secret" },
+                database,
+            );
         await assert.rejects(
             () =>
                 sendStaplesTestPurchaseOrder(owner, orderId, options, database),
@@ -173,6 +206,114 @@ test("Staples test PO and split ASNs are reconciled once and shown only to the o
         );
         assert.deepEqual(await send(), { ...sent, replayed: true });
         assert.equal(transmissions, 1);
+
+        const accepted = confirmation(orderId, sent.payloadId);
+        await assert.rejects(
+            () => confirm(confirmation(orderId, randomUUID())),
+            /No matching/,
+        );
+        await assert.rejects(
+            () => confirm(confirmation(randomUUID(), sent.payloadId)),
+            /No matching/,
+        );
+        await assert.rejects(
+            () =>
+                confirm(accepted.replace("mock-confirm-secret", "bad-secret")),
+            /credentials/,
+        );
+        await assert.rejects(
+            () =>
+                confirm(
+                    accepted.replace(
+                        'lineNumber="00001"',
+                        'lineNumber="00002"',
+                    ),
+                ),
+            /line does not match/,
+        );
+        await assert.rejects(
+            () =>
+                confirm(
+                    accepted.replace(
+                        'quantity="0000002"',
+                        'quantity="0000005"',
+                    ),
+                ),
+            /exceeds/,
+        );
+        await assert.rejects(
+            () =>
+                confirm(
+                    accepted.replace('operation="new"', 'operation="update"'),
+                ),
+            /Unsupported/,
+        );
+        await assert.rejects(
+            () => confirm(accepted.replace("1.2.008", "1.2.999")),
+            /Invalid Staples test XML/,
+        );
+        const confirmed = await confirm(accepted);
+        assert.equal(confirmed.replayed, false);
+        assert.deepEqual(await confirm(accepted), {
+            ...confirmed,
+            replayed: true,
+        });
+        await assert.rejects(
+            () =>
+                confirm(
+                    accepted.replace(
+                        'quantity="0000002"',
+                        'quantity="0000003"',
+                    ),
+                ),
+            /Conflicting/,
+        );
+        await assert.rejects(
+            () => confirm(accepted.replace('confirmID="C1"', 'confirmID="C2"')),
+            /Conflicting/,
+        );
+        await assert.rejects(
+            () =>
+                confirm(
+                    accepted.replace("mock-confirm-payload", "new-payload"),
+                ),
+            /Conflicting/,
+        );
+        await assert.rejects(
+            () =>
+                confirm(
+                    accepted
+                        .replace("mock-confirm-payload", "new-payload")
+                        .replace('confirmID="C1"', 'confirmID="C2"'),
+                ),
+            /already confirmed/,
+        );
+        const records = await query<{
+            confirmed_quantity: number;
+            estimated_ship_at: Date;
+            estimated_delivery_at: Date;
+            notice_at: Date;
+        }>(`SELECT i.confirmed_quantity,i.estimated_ship_at,i.estimated_delivery_at,c.notice_at
+            FROM staples_test_confirmation_items i JOIN staples_test_confirmations c ON c.id=i.confirmation_id`);
+        assert.deepEqual(records.rows, [
+            {
+                confirmed_quantity: 2,
+                estimated_ship_at: new Date("2026-12-19T17:00:00.000Z"),
+                estimated_delivery_at: new Date("2026-12-21T17:00:00.000Z"),
+                notice_at: new Date("2026-12-18T17:00:00.000Z"),
+            },
+        ]);
+        assert.equal(
+            (await query("SELECT id FROM staples_test_confirmations")).rows
+                .length,
+            1,
+        );
+        assert.deepEqual(
+            (await getAccountOrder(owner, orderId, database))
+                ?.staplesTestPackages,
+            [],
+        );
+        assert.deepEqual(await send(), { ...sent, replayed: true });
 
         const first = notice(orderId, "P1", 2);
         await assert.rejects(
@@ -248,6 +389,10 @@ test("Staples test PO and split ASNs are reconciled once and shown only to the o
             database,
         );
         assert.equal(uncertain.status, "needs_review");
+        await assert.rejects(
+            () => confirm(confirmation(uncertainId, uncertain.payloadId)),
+            /No matching/,
+        );
         assert.deepEqual(await send(uncertainId), {
             ...uncertain,
             replayed: true,
