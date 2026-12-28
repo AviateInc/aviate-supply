@@ -7,6 +7,7 @@ async function main() {
         throw new Error("Set DATABASE_URL before running migrations");
     const pool = new Pool({ connectionString: process.env.DATABASE_URL });
     const client = await pool.connect();
+    const applied: string[] = [];
 
     try {
         await client.query("BEGIN");
@@ -39,7 +40,7 @@ async function main() {
                 "INSERT INTO schema_migrations (name,checksum) VALUES ($1,$2)",
                 [name, checksum],
             );
-            console.log(`Applied ${name}`);
+            applied.push(name);
         }
 
         await client.query("COMMIT");
@@ -50,6 +51,7 @@ async function main() {
         client.release();
         await pool.end();
     }
+    for (const name of applied) console.log(`Applied ${name}`);
 }
 
 main().catch((e) => {

@@ -5,7 +5,6 @@ import { catalogPageSize } from "../lib/catalog-query";
 import { demoProducts } from "../lib/products";
 
 import {
-    databaseCpuLimit,
     databaseMemoryMiB,
     measure,
     withBenchmarkApp,
@@ -124,34 +123,43 @@ async function fetchPage(origin: string, scenario: (typeof scenarios)[number]) {
 }
 
 async function main() {
-    await withBenchmarkDatabase("catalog", async (database, databaseUrl) => {
-        await seed(database);
-        await withBenchmarkApp(
-            databaseUrl,
-            { CATALOG_MODE: "live" },
-            async (origin) => {
-                console.log(
-                    `${concurrency} concurrent requests, ${requestsPerScenario} requests per scenario, PostgreSQL limited to ${databaseCpuLimit} CPUs and ${databaseMemoryMiB} MiB, Redis disabled`,
-                );
-                for (const scenario of scenarios) {
-                    try {
-                        await fetchPage(origin, scenario);
-                    } catch (error) {
-                        console.error(`${scenario.name} warm-up failed`, error);
-                    }
-                    const result = await measure(
-                        requestsPerScenario,
-                        concurrency,
-                        () => fetchPage(origin, scenario),
-                    );
+    await withBenchmarkDatabase(
+        "catalog",
+        async (database, databaseUrl, cpuLimit) => {
+            await seed(database);
+            await withBenchmarkApp(
+                databaseUrl,
+                { CATALOG_MODE: "live" },
+                async (origin) => {
                     console.log(
-                        JSON.stringify({ scenario: scenario.name, ...result }),
+                        `${concurrency} concurrent requests, ${requestsPerScenario} requests per scenario, PostgreSQL limited to ${cpuLimit} CPUs and ${databaseMemoryMiB} MiB, Redis disabled`,
                     );
-                    if (result.failures) process.exitCode = 1;
-                }
-            },
-        );
-    });
+                    for (const scenario of scenarios) {
+                        try {
+                            await fetchPage(origin, scenario);
+                        } catch (error) {
+                            console.error(
+                                `${scenario.name} warm-up failed`,
+                                error,
+                            );
+                        }
+                        const result = await measure(
+                            requestsPerScenario,
+                            concurrency,
+                            () => fetchPage(origin, scenario),
+                        );
+                        console.log(
+                            JSON.stringify({
+                                scenario: scenario.name,
+                                ...result,
+                            }),
+                        );
+                        if (result.failures) process.exitCode = 1;
+                    }
+                },
+            );
+        },
+    );
 }
 
 main().catch((error: unknown) => {

@@ -31,11 +31,13 @@ jobs:
               run: node scripts/check-migration-history.mjs "$MIGRATION_BASE"
             - run: npm ci --no-audit --no-fund
             - run: npm run check
+            - name: Test PostgreSQL migration recovery
+              run: npm run test:migration-recovery
             - run: npm run build
             - run: npm run test:auth-ui
-            - run: npm exec -- playwright install --with-deps --only-shell chromium
-            - name: Test checkout in Chromium
+            - name: Test checkout against the production server
               run: npm run test:checkout
+            - run: npm exec -- playwright install --with-deps --only-shell chromium
             - name: Test shopping and cart accessibility in Chromium
               run: npm run test:shopping
             - name: Test organization purchasing in Chromium

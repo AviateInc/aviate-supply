@@ -195,9 +195,11 @@ The organization checkout check enables a destination policy through the adminis
 
 ## Code and test quality verification
 
-The [CI workflow](../.github/workflows/ci.yml) runs the existing checkout, shopping, organization purchasing, account follow-up and finance Chromium suites against the standalone build. Each suite creates disposable PostgreSQL fixtures. The separate Compose job still exercises Keycloak sign-in, service readiness and database backup and restore.
+The [CI workflow](../.github/workflows/ci.yml) runs checkout HTTP tests and Chromium suites for shopping, organization purchasing, account follow-up, and finance against the standalone build. Each suite creates disposable PostgreSQL fixtures. The separate Compose job still exercises Keycloak sign-in, service readiness and database backup and restore.
 
-The local baseline passed lint, formatting, TypeScript, all 62 tests, the production build, the auth UI smoke tests, and all five Chromium suites.
+A GitHub run failed before checkout because the PostgreSQL fixture requested six CPUs from a host with four. The fixture now caps the request at the Docker daemon’s reported capacity, up to six CPUs. [GitHub Actions failure](https://github.com/AviateInc/aviate-supply/actions/runs/52362662579/job/161958336755)
+
+The local baseline passed lint, formatting, TypeScript, all 62 tests at the time, the production build, the auth UI smoke tests, and all five integration suites.
 
 | Area                                | Evidence                                                                                                                                             |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -218,3 +220,13 @@ The offline Staples suite injects persistence failures while running against dis
 - An ASN fails after writing its package quantities. The shipment and quantities roll back together, and the same ASN can be delivered again without duplicating fulfillment.
 
 These cases run through `npm run check`. Live supplier recovery, approved resubmission, and worker crash recovery remain under ST-06 and OPS-03.
+
+### Migration recovery verification
+
+Run `npm run test:migration-recovery` with Docker running. The check uses a disposable PostgreSQL 17 container and temporary copies of the migration CLI and SQL files. It does not require a Next.js build or a running Compose stack.
+
+- Apply the existing migration set and insert a fixture record. Fail a second pending migration after the first changed the schema and fixture record. Verify that both pending migrations roll back together and the original data and checksums survive. The CLI prints applied messages only after commit.
+- Correct the unapplied fixture migration and launch two migration commands concurrently. Verify that the advisory lock serializes the runners, each pending migration applies once, and a further replay leaves the ledger unchanged.
+- Change the now-applied fixture migration and verify that the CLI rejects its checksum while preserving the ledger and recovered data.
+
+GitHub Actions runs this check before the production build. The test edits fixture copies of migration files, and the repository migrations are append-only.

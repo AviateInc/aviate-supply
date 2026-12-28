@@ -327,6 +327,7 @@ ST-05 has an offline PO, order confirmation and ASN round trip. A sandbox order'
 - [ ] LIVE-13: Review code and tests against the repository’s engineering standards. Audit correctness, access boundaries, accessibility, dependency hygiene, recovery paths and migration safety. Review test coverage for core workflows and known failures, remove flaky or redundant tests, and close priority gaps. Record evidence from lint, formatting, type checks, unit and integration tests, builds and browser smoke tests. Track remaining findings by severity and owner.
     - [x] Add checkout, shopping, organization purchasing, customer account, and finance browser regressions to the CI verification job. [Code and test quality verification](verification.md#code-and-test-quality-verification)
     - [x] Cover Staples persistence failures before and after transport and during confirmation and shipment writes. Verify safe retry, complete rollback, and visibility of unresolved attempts. [Staples recovery verification](verification.md#staples-recovery-verification)
+    - [x] Verify migration rollback, concurrent recovery, replay, and checksum protection against PostgreSQL 17 in CI. [Migration recovery verification](verification.md#migration-recovery-verification)
 
 ## Recommended delivery order
 

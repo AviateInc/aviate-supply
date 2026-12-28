@@ -10,8 +10,13 @@ import { Pool } from "pg";
 
 const host = "127.0.0.1";
 const standalone = new URL("../../.next/standalone/", import.meta.url);
-export const databaseCpuLimit = 6;
+const maxDatabaseCpus = 6;
 export const databaseMemoryMiB = 1152;
+type DatabaseCheck = (
+    database: Pool,
+    databaseUrl: string,
+    cpuLimit: number,
+) => Promise<void>;
 
 export async function waitFor(check: () => Promise<boolean>, label: string) {
     const deadline = Date.now() + 30_000;
@@ -24,14 +29,21 @@ export async function waitFor(check: () => Promise<boolean>, label: string) {
 
 export async function withBenchmarkDatabase(
     workload: "catalog" | "punchout" | "dashboard" | "pricing" | "checkout",
-    run: (database: Pool, databaseUrl: string) => Promise<void>,
+    run: DatabaseCheck,
 ) {
     await access(new URL("server.js", standalone)).catch(() => {
         throw new Error(
             "Run npm run build before benchmarking the storefront.",
         );
     });
-    const name = `aviate-${workload}-benchmark-${randomBytes(5).toString("hex")}`;
+    return withDisposablePostgres(`${workload}-benchmark`, run);
+}
+
+export async function withDisposablePostgres(
+    label: string,
+    run: DatabaseCheck,
+) {
+    const name = `aviate-${label}-${randomBytes(5).toString("hex")}`;
     const password = randomBytes(24).toString("base64url");
     const docker = (...args: string[]) =>
         execFileSync("docker", args, {
@@ -40,6 +52,12 @@ export async function withBenchmarkDatabase(
             windowsHide: true,
             env: { ...process.env, POSTGRES_PASSWORD: password },
         }).trim();
+    const hostCpus = Number(docker("info", "--format", "{{.NCPU}}"));
+    assert.ok(
+        Number.isSafeInteger(hostCpus) && hostCpus > 0,
+        "Docker must report a positive CPU count",
+    );
+    const cpuLimit = Math.min(maxDatabaseCpus, hostCpus);
     docker(
         "run",
         "--detach",
@@ -49,7 +67,7 @@ export async function withBenchmarkDatabase(
         "--memory",
         `${databaseMemoryMiB}m`,
         "--cpus",
-        String(databaseCpuLimit),
+        String(cpuLimit),
         "-p",
         `${host}::5432`,
         "-e",
@@ -81,7 +99,7 @@ export async function withBenchmarkDatabase(
                 async () => (await database.query("SELECT 1")).rowCount === 1,
                 "benchmark PostgreSQL",
             );
-            await run(database, databaseUrl);
+            await run(database, databaseUrl, cpuLimit);
         } finally {
             await database.end();
         }
