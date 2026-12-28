@@ -217,13 +217,13 @@ ORG-05 still needs approved-product allowlists and broader catalog restrictions.
 - [ ] ADM-09: Add supplier sync/document queues with retry/reconciliation controls; protect against duplicate fulfillment from manual retries.
 - [ ] ADM-10: Build finance and support workspaces with scoped access to sensitive data and logged privileged actions.
 - [ ] ADM-11: Provide searchable audit history for price, role, order, refund, integration and configuration changes.
-- [ ] ADM-12: Add authorized CSV/report exports with organization filtering and spreadsheet-formula injection protection.
+- [x] ADM-12: Add authorized CSV/report exports with organization filtering and spreadsheet-formula injection protection. The Top Products and Order Ledger CSVs follow the Finance dashboard’s individual organization filter and record it in the export audit.
 - [ ] ADM-13: Add bulk-action previews, explicit confirmation for irreversible actions and useful per-record failure results.
 - [ ] ADM-14: Validate all dashboard totals against source records and label freshness, unavailable data and empty states accurately.
 
 **Admin acceptance:** staff can operate real orders, catalog, accounts and exceptions within their roles; every financial/privileged change is auditable.
 
-The Finance workspace implements scope-checked sandbox eCommerce metrics, an order ledger with subtotal and supplier exceptions, and audited CSV exports. It advances ADM-10, ADM-12 and ADM-14. Support tooling, payment and invoice records, production reports and settlement reconciliation remain open. [Finance reporting](finance.md)
+The Finance workspace implements scope-checked sandbox eCommerce metrics, an order ledger with subtotal and supplier exceptions, and audited CSV exports. The exports complete ADM-12 for the current Finance reports. Support tooling, payment and invoice records, production reports and settlement reconciliation remain open under ADM-10 and ADM-14. [Finance reporting](finance.md)
 
 ## 7. Supplier catalog and fulfillment integrations — P0 / P1
 

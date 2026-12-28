@@ -196,6 +196,26 @@ async function main() {
                         /Mar 8[\s\S]*\$78\.00/,
                     );
 
+                    const otherOrg = randomUUID();
+                    await db.query(
+                        "INSERT INTO organizations(id,name,kind) VALUES($1,'Other fixture organization','buyer')",
+                        [otherOrg],
+                    );
+                    await db.query(
+                        `WITH added AS (
+                            INSERT INTO orders(idempotency_key,organization_id,created_at,subtotal_cents,is_sandbox,status)
+                            VALUES ('other-finance-org',$1,'2026-03-08T10:00Z',3500,true,'accepted') RETURNING id
+                        ) INSERT INTO order_items(order_id,supplier,sku_snapshot,description_snapshot,uom_snapshot,quantity,unit_price_cents)
+                          SELECT id,'Staples','OTHER-ORG-SKU','Other organization fixture','box',1,3500 FROM added`,
+                        [otherOrg],
+                    );
+                    await finance.goto(origin + financePath + "?" + dateQuery);
+                    const buyingContext = finance.getByRole("combobox", {
+                        name: "Buying context",
+                    });
+                    await buyingContext.selectOption({
+                        label: "Fixture organization",
+                    });
                     await finance
                         .getByLabel("Supplier")
                         .selectOption("Staples");
@@ -208,6 +228,11 @@ async function main() {
                     await ledger
                         .getByRole("columnheader", { name: "Staples subtotal" })
                         .waitFor();
+                    assert.equal(
+                        new URL(finance.url()).searchParams.get("context"),
+                        org,
+                    );
+                    assert.equal(await buyingContext.inputValue(), org);
                     assert.match(await ledger.innerText(), /\$26\.00/);
                     assert.equal(
                         await finance
@@ -242,6 +267,7 @@ async function main() {
                         productCsv,
                         /"Staples","'=1\+1","Fixture paper",1,1,26\.00/,
                     );
+                    assert.doesNotMatch(productCsv, /OTHER-ORG-SKU/);
 
                     const orderButton = finance.getByRole("button", {
                         name: "Download order CSV",
@@ -257,6 +283,10 @@ async function main() {
                         orderButton.click(),
                     ]);
                     assert.equal(csv.status(), 200);
+                    assert.equal(
+                        new URL(csv.url()).searchParams.get("context"),
+                        org,
+                    );
                     assert.match(csv.headers()["content-type"], /^text\/csv/);
                     assert.match(csv.headers()["cache-control"], /no-store/);
                     assert.match(
@@ -271,6 +301,29 @@ async function main() {
                     assert.match(
                         orderCsv,
                         /80\.00,78\.00,26\.00,1,"Subtotal mismatch"/,
+                    );
+                    assert.doesNotMatch(orderCsv, /Other fixture organization/);
+                    assert.equal(
+                        (
+                            await finance.request.get(
+                                origin +
+                                    exportPath +
+                                    "&context=" +
+                                    randomUUID(),
+                            )
+                        ).status(),
+                        400,
+                    );
+                    assert.equal(
+                        (
+                            await finance.request.get(
+                                origin +
+                                    exportPath +
+                                    "&context=all&context=" +
+                                    org,
+                            )
+                        ).status(),
+                        400,
                     );
 
                     await mobile.goto(origin + `${financePath}?${dateQuery}`);
@@ -290,15 +343,21 @@ async function main() {
                         "dark",
                     );
                     const fixturesExport = await db.query(
-                        "SELECT report,row_count,filters->>'supplier' AS supplier FROM finance_export_events ORDER BY id",
+                        "SELECT report,row_count,filters->>'supplier' AS supplier,filters->>'organizationId' AS organization FROM finance_export_events ORDER BY id",
                     );
                     assert.deepEqual(fixturesExport.rows, [
                         {
                             report: "products",
                             row_count: 1,
                             supplier: "Staples",
+                            organization: org,
                         },
-                        { report: "orders", row_count: 1, supplier: "Staples" },
+                        {
+                            report: "orders",
+                            row_count: 1,
+                            supplier: "Staples",
+                            organization: org,
+                        },
                     ]);
                     console.log(
                         "PASS Finance navigation, scoped metrics, trend, mobile and audited CSV downloads",

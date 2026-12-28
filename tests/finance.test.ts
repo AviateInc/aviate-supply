@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { AccountSession, AuthDatabase } from "../lib/auth/session";
 import { AccessDenied } from "../lib/auth/permissions";
 import { exportFinance, readFinance } from "../lib/finance";
-import { financeFilters } from "../lib/finance-filters";
+import { financeFilters, financeHref } from "../lib/finance-filters";
 import { createTestPostgres } from "./support/postgres";
 
 test("finance filter defaults use Pacific Time and give an equal previous period", () => {
@@ -29,6 +29,29 @@ test("finance filter defaults use Pacific Time and give an equal previous period
         () => financeFilters({ supplier: ["Grainger", "Staples"] }),
         /valid dates/,
     );
+    const org = randomUUID();
+    assert.throws(
+        () => financeFilters({ context: [org, "all"] }),
+        /buying context/,
+    );
+    assert.throws(
+        () => financeFilters({ context: "invalid-organization" }),
+        /buying context/,
+    );
+    const scoped = financeFilters({
+        context: org.toUpperCase(),
+        view: "exceptions",
+    });
+    assert.equal(scoped.organizationId, org);
+    assert.equal(scoped.context, "organization");
+    for (const options of [
+        { page: 2 },
+        { report: "orders" },
+        { report: "products" },
+    ] as const) {
+        const url = new URL(financeHref(scoped, options), "http://localhost");
+        assert.equal(url.searchParams.get("context"), org);
+    }
 });
 
 test("finance scopes sandbox totals, finds exceptions and audits safe exports", async () => {
@@ -297,11 +320,110 @@ test("finance scopes sandbox totals, finds exceptions and audits safe exports", 
                 supplier: "all",
             },
         ]);
+        const otherOrg = randomUUID();
+        await query(
+            "INSERT INTO organizations(id,name,kind) VALUES ($1,'  =20+10','buyer')",
+            [otherOrg],
+        );
+        const otherOrder = await order(
+            "other-org",
+            "2026-03-08T12:00:00Z",
+            6100,
+            otherOrg,
+        );
+        await line(otherOrder, "Staples", "=FORMULA", 1, 6100);
+        const otherPrevious = await order(
+            "other-org-prior",
+            "2026-03-08T07:59:59Z",
+            8000,
+            otherOrg,
+        );
+        await line(otherPrevious, "Staples", "=FORMULA", 1, 8000);
+
+        const scoped = financeFilters({
+            from: filters.from,
+            to: filters.to,
+            context: org,
+        });
+        const report = await readFinance(session("finance"), scoped, database);
+        assert.equal(report.summary.current.merchandiseCents, "2000");
+        assert.equal(report.summary.previous.merchandiseCents, "700");
+        assert.equal(report.summary.trend[0].merchandiseCents, "2000");
+        assert.deepEqual(
+            report.orders.map(({ id }) => id).sort(),
+            [multi, pending].sort(),
+        );
+        assert.deepEqual(
+            report.organizations.map(({ id }) => id),
+            [org, otherOrg].sort(),
+        );
+        assert.ok(report.organizations.every(({ duplicate }) => duplicate));
+        assert.equal(
+            report.products.find(({ sku }) => sku === "=FORMULA")
+                ?.merchandiseCents,
+            "800",
+        );
+
+        const scopedOrders = await exportFinance(
+            session("finance"),
+            scoped,
+            "orders",
+            database,
+        );
+        assert.match(scopedOrders, /"'  =20\+10"/);
+        assert.ok(scopedOrders.includes(multi));
+        assert.ok(
+            !scopedOrders.includes(otherOrder) && !scopedOrders.includes(last),
+        );
+        const scopedProducts = await exportFinance(
+            session("finance"),
+            scoped,
+            "products",
+            database,
+        );
+        assert.match(
+            scopedProducts,
+            /"'=FORMULA","'\+Fixture product",1,1,8\.00/,
+        );
+
+        const missing = { ...scoped, organizationId: randomUUID() };
+        await assert.rejects(
+            () => readFinance(session("finance"), missing, database),
+            /existing organization/,
+        );
+        await assert.rejects(
+            () =>
+                exportFinance(session("finance"), missing, "orders", database),
+            /existing organization/,
+        );
+        await assert.rejects(
+            () =>
+                exportFinance(session("support"), scoped, "products", database),
+            AccessDenied,
+        );
+        assert.deepEqual(
+            (
+                await query(
+                    `SELECT report,row_count,filters->>'organizationId' AS organization
+                 FROM finance_export_events ORDER BY id`,
+                )
+            ).rows,
+            [
+                { report: "orders", row_count: 1, organization: null },
+                { report: "products", row_count: 2, organization: null },
+                { report: "orders", row_count: 2, organization: org },
+                { report: "products", row_count: 2, organization: org },
+            ],
+        );
         await query("UPDATE app_users SET disabled_at=now() WHERE id=$1", [
             actor,
         ]);
         await assert.rejects(
             () => readFinance(session("finance"), filters, database),
+            AccessDenied,
+        );
+        await assert.rejects(
+            () => exportFinance(session("finance"), scoped, "orders", database),
             AccessDenied,
         );
     } finally {

@@ -23,13 +23,15 @@ const filterInput = z.object({
     from: reportDate,
     to: reportDate,
     supplier: z.enum(["all", "Grainger", "Staples"]),
-    context: z.enum(["all", "organization", "unassigned"]),
+    context: z.enum(["all", "organization", "unassigned"]).or(z.uuid()),
     view: z.enum(["all", "exceptions"]),
 });
 
 export class FinanceFilterError extends Error {}
 
-export type FinanceFilters = z.infer<typeof filterInput> & {
+export type FinanceFilters = Omit<z.infer<typeof filterInput>, "context"> & {
+    context: "all" | "organization" | "unassigned";
+    organizationId: string | null;
     previousFrom: string;
     previousTo: string;
     interval: "day" | "month";
@@ -51,7 +53,7 @@ export function financeFilters(
     });
     if (!parsed.success)
         throw new FinanceFilterError(
-            "Enter valid dates, supplier, and order filters.",
+            "Enter valid dates, supplier, buying context, and order filters.",
         );
     const { from, to } = parsed.data;
     const length = (Date.parse(to) - Date.parse(from)) / dayMilliseconds + 1;
@@ -65,8 +67,15 @@ export function financeFilters(
             "Choose a later start date so there is a previous period to compare.",
         );
     const requestedPage = Number(params.page);
+    const { context } = parsed.data;
+    const namedOrganization =
+        context !== "all" &&
+        context !== "organization" &&
+        context !== "unassigned";
     return {
         ...parsed.data,
+        context: namedOrganization ? "organization" : context,
+        organizationId: namedOrganization ? context.toLowerCase() : null,
         previousFrom,
         previousTo: dateShift(from, -1),
         interval: length <= 31 ? "day" : "month",
@@ -83,8 +92,14 @@ export function financeHref(
     filters: FinanceFilters,
     options: { report?: FinanceReport; page?: number } = {},
 ) {
-    const { from, to, supplier, context, view } = filters;
-    const params = new URLSearchParams({ from, to, supplier, context, view });
+    const { from, to, supplier, context, organizationId, view } = filters;
+    const params = new URLSearchParams({
+        from,
+        to,
+        supplier,
+        context: organizationId ?? context,
+        view,
+    });
     if (options.report) {
         if (options.report === "products") params.delete("view");
         params.set("report", options.report);

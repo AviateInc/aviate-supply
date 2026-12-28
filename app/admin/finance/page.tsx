@@ -55,7 +55,13 @@ function delta(value: string | number | null, prior: string | number | null) {
     return `${difference < 0n ? "−" : "+"}${(tenths / 10n).toLocaleString("en-US")}.${tenths % 10n}%`;
 }
 
-function FilterForm({ filters }: { filters: FinanceFilters }) {
+function FilterForm({
+    filters,
+    organizations = [],
+}: {
+    filters: FinanceFilters;
+    organizations?: Finance["organizations"];
+}) {
     return (
         <form action={financePath} method="get" className="finance-filters">
             <label>
@@ -86,10 +92,22 @@ function FilterForm({ filters }: { filters: FinanceFilters }) {
             </label>
             <label>
                 Buying context
-                <select name="context" defaultValue={filters.context}>
+                <select
+                    name="context"
+                    defaultValue={filters.organizationId ?? filters.context}
+                >
                     <option value="all">All orders</option>
                     <option value="organization">Organization orders</option>
                     <option value="unassigned">Without an organization</option>
+                    {organizations.length > 0 && (
+                        <optgroup label="Specific organizations">
+                            {organizations.map(({ id, name, duplicate }) => (
+                                <option key={id} value={id}>
+                                    {duplicate ? `${name} (${id})` : name}
+                                </option>
+                            ))}
+                        </optgroup>
+                    )}
                 </select>
             </label>
             <label>
@@ -572,7 +590,9 @@ export default async function FinancePage({
             data = await readFinance(session, filters);
         } catch (error) {
             if (error instanceof AccessDenied) notFound();
-            throw error;
+            if (!(error instanceof FinanceFilterError)) throw error;
+            invalid = error.message;
+            filters = { ...filters, organizationId: null };
         }
     }
     const exportAllowed = can(session, "finance:export");
@@ -597,7 +617,10 @@ export default async function FinancePage({
                         pending and cancelled orders.
                     </p>
                 </section>
-                <FilterForm filters={filters} />
+                <FilterForm
+                    filters={filters}
+                    organizations={data?.organizations}
+                />
                 {invalid && (
                     <p role="alert" className="error">
                         {invalid}
