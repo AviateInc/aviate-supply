@@ -33,6 +33,17 @@ jobs:
             - run: npm run check
             - run: npm run build
             - run: npm run test:auth-ui
+            - run: npm exec -- playwright install --with-deps --only-shell chromium
+            - name: Test checkout in Chromium
+              run: npm run test:checkout
+            - name: Test shopping and cart accessibility in Chromium
+              run: npm run test:shopping
+            - name: Test organization purchasing in Chromium
+              run: npm run test:organization-purchasing
+            - name: Test customer account workflows in Chromium
+              run: npm run test:account-followup
+            - name: Test finance and analytics in Chromium
+              run: npm run test:finance
 
     full-stack:
         name: Test full Compose stack

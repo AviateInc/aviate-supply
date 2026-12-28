@@ -100,6 +100,7 @@ export default function Storefront({
     const [selected, setSelected] = useState<Product | null>(null);
     const [compare, setCompare] = useState<Product[]>([]);
     const [cartStatus, setCartStatus] = useState("");
+    const [drawerStatus, setDrawerStatus] = useState("");
     const [checkout, setCheckout] = useState(false);
     const [result, setResult] = useState("");
     const [error, setError] = useState("");
@@ -107,6 +108,8 @@ export default function Storefront({
     const drawer = useRef<HTMLDialogElement>(null);
     const detail = useRef<HTMLDialogElement>(null);
     const cartButton = useRef<HTMLButtonElement>(null);
+    const closeCartButton = useRef<HTMLButtonElement>(null);
+    const lastCartFocus = useRef<HTMLElement>(null);
     useEffect(() => {
         if (cartOpen) drawer.current?.showModal();
         else drawer.current?.close();
@@ -115,6 +118,14 @@ export default function Storefront({
         if (selected) detail.current?.showModal();
         else detail.current?.close();
     }, [selected]);
+    useEffect(() => {
+        const active = document.activeElement;
+        const last = lastCartFocus.current;
+        if (!cartOpen || cartSaving || !last || active !== document.body)
+            return;
+        if (last.isConnected && !last.matches(":disabled")) last.focus();
+        else closeCartButton.current?.focus();
+    }, [cart, cartOpen, cartSaving]);
 
     const cartIds = cart.map((line) => line.id);
     const lookupKey =
@@ -144,6 +155,7 @@ export default function Storefront({
     }, [lookupKey, organization]);
 
     const count = cart.reduce((s, l) => s + l.quantity, 0);
+    const cartCount = `${count} ${count === 1 ? "item" : "items"} in your cart.`;
     const checkedLookup = lookup?.key === lookupKey ? lookup : null;
     const cartProducts =
         account?.products ??
@@ -172,41 +184,56 @@ export default function Storefront({
             );
 
     async function add(product: Product) {
-        if (busy || cartSaving || !ready) return;
+        if (busy || cartSaving || !ready) return false;
         setResult("");
         setError("");
         try {
             const current =
                 cart.find(({ id }) => id === product.id)?.quantity ?? 0;
-            if (
-                await setCart(
-                    addShoppingLines(cart, [
-                        {
-                            product,
-                            quantity: nextQuantity(product, current) - current,
-                        },
-                    ]),
-                )
-            )
-                setCartStatus(`Added ${product.name} to your cart.`);
+            const added = await setCart(
+                addShoppingLines(cart, [
+                    {
+                        product,
+                        quantity: nextQuantity(product, current) - current,
+                    },
+                ]),
+            );
+            if (added) setCartStatus(`Added ${product.name} to your cart.`);
+            return added;
         } catch (problem) {
             setError(
                 problem instanceof Error
                     ? problem.message
                     : "Unable to add this product.",
             );
+            return false;
         }
+    }
+
+    async function removeLine(id: string, name: string, saveForLater = false) {
+        setDrawerStatus("");
+        const removed = await setCart(
+            (items) => items.filter((item) => item.id !== id),
+            saveForLater ? id : undefined,
+        );
+        if (removed)
+            setDrawerStatus(
+                saveForLater ? `Saved ${name} for later.` : `Removed ${name}.`,
+            );
     }
 
     function decrease(product: Product, current: number) {
         const multiple = product.orderMultiple ?? 1;
         const quantity = Math.floor((current - 1) / multiple) * multiple;
+        setDrawerStatus("");
+        if (quantity < nextQuantity(product)) {
+            void removeLine(product.id, product.name);
+            return;
+        }
         void setCart((items) =>
-            quantity < nextQuantity(product)
-                ? items.filter(({ id }) => id !== product.id)
-                : items.map((line) =>
-                      line.id === product.id ? { ...line, quantity } : line,
-                  ),
+            items.map((line) =>
+                line.id === product.id ? { ...line, quantity } : line,
+            ),
         );
     }
 
@@ -452,7 +479,9 @@ export default function Storefront({
 
             <main id="main">
                 <span className="sr-only" role="status">
-                    {cartStatus}
+                    {!cartOpen && !selected && cartStatus
+                        ? `${cartStatus} ${cartCount}`
+                        : ""}
                 </span>
                 {!cartOpen && (error || cartError) && (
                     <p className="wrap" role="alert">
@@ -1174,18 +1203,20 @@ export default function Storefront({
                 </div>
             </footer>
 
-            <div className="sr-only" aria-live="polite">
-                {count} items in your cart
-            </div>
-
             <dialog
                 ref={drawer}
                 className="cart-dialog"
                 aria-labelledby="cart-title"
                 onCancel={() => setCartOpen(false)}
                 onClose={() => {
+                    lastCartFocus.current = null;
+                    setDrawerStatus("");
                     if (document.activeElement === document.body)
                         cartButton.current?.focus();
+                }}
+                onFocus={(event) => {
+                    if (event.target instanceof HTMLElement)
+                        lastCartFocus.current = event.target;
                 }}
                 onClick={(e) => {
                     if (e.target === e.currentTarget) setCartOpen(false);
@@ -1200,6 +1231,7 @@ export default function Storefront({
                         </h2>
                     </div>
                     <button
+                        ref={closeCartButton}
                         className="icon-button"
                         aria-label="Close cart"
                         onClick={() => setCartOpen(false)}
@@ -1220,11 +1252,7 @@ export default function Storefront({
                         ? "Loading cart..."
                         : cartSaving
                           ? "Saving cart..."
-                          : account
-                            ? "Saved to your account"
-                            : punchout
-                              ? "Kept separate for your purchasing session"
-                              : "Guest cart in this browser"}
+                          : `${drawerStatus ? drawerStatus + " " : ""}${cartCount} ${account ? "Saved to your account." : punchout ? "Kept separate for your purchasing session." : "Guest cart in this browser."}`}
                 </p>
                 {account && (
                     <div className="cart-shopping-links shopping-links">
@@ -1341,12 +1369,9 @@ export default function Storefront({
                                                     busy || cartSaving || !ready
                                                 }
                                                 onClick={() =>
-                                                    void setCart((items) =>
-                                                        items.filter(
-                                                            (item) =>
-                                                                item.id !==
-                                                                line.id,
-                                                        ),
+                                                    void removeLine(
+                                                        line.id,
+                                                        "unavailable item",
                                                     )
                                                 }
                                             >
@@ -1361,14 +1386,10 @@ export default function Storefront({
                                                         !ready
                                                     }
                                                     onClick={() =>
-                                                        void setCart(
-                                                            (items) =>
-                                                                items.filter(
-                                                                    ({ id }) =>
-                                                                        id !==
-                                                                        line.id,
-                                                                ),
+                                                        void removeLine(
                                                             line.id,
+                                                            "unavailable item",
+                                                            true,
                                                         )
                                                     }
                                                 >
@@ -1418,13 +1439,10 @@ export default function Storefront({
                                                     busy || cartSaving || !ready
                                                 }
                                                 onClick={() =>
-                                                    void setCart(
-                                                        (items) =>
-                                                            items.filter(
-                                                                ({ id }) =>
-                                                                    id !== p.id,
-                                                            ),
+                                                    void removeLine(
                                                         p.id,
+                                                        p.name,
+                                                        true,
                                                     )
                                                 }
                                             >
@@ -1457,7 +1475,10 @@ export default function Storefront({
                                                     ) > 999
                                                 }
                                                 aria-label={`Increase ${p.name} quantity`}
-                                                onClick={() => void add(p)}
+                                                onClick={() => {
+                                                    setDrawerStatus("");
+                                                    void add(p);
+                                                }}
                                             >
                                                 <Plus size={13} />
                                             </button>
@@ -1478,11 +1499,7 @@ export default function Storefront({
                                             }
                                             aria-label={`Remove ${p.name}`}
                                             onClick={() =>
-                                                setCart((c) =>
-                                                    c.filter(
-                                                        (l) => l.id !== p.id,
-                                                    ),
-                                                )
+                                                void removeLine(p.id, p.name)
                                             }
                                         >
                                             <Trash2 size={16} />
@@ -1613,6 +1630,11 @@ export default function Storefront({
                                 {money(Math.round(selected.price * 100))}
                                 <small> / {selected.unit}</small>
                             </p>
+                            {(cartError || error) && (
+                                <p className="error" role="alert">
+                                    {cartError || error}
+                                </p>
+                            )}
 
                             <button
                                 className="button gold full"
@@ -1623,9 +1645,10 @@ export default function Storefront({
                                     !canPurchase(selected)
                                 }
                                 onClick={async () => {
-                                    await add(selected);
-                                    setSelected(null);
-                                    setCartOpen(true);
+                                    if (await add(selected)) {
+                                        setSelected(null);
+                                        setCartOpen(true);
+                                    }
                                 }}
                             >
                                 Add to cart

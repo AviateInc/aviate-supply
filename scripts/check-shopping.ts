@@ -228,16 +228,70 @@ async function main() {
                     const drawer = page.getByRole("dialog", {
                         name: /My cart/,
                     });
+                    const saving = drawer
+                        .getByRole("status")
+                        .filter({ hasText: "in your cart" });
+                    await saving.waitFor();
+                    assert.match(
+                        await saving.ariaSnapshot(),
+                        /status[\s\S]*1 item in your cart/,
+                    );
+                    assert.equal(
+                        await drawer.evaluate((modal) =>
+                            modal.contains(document.activeElement),
+                        ),
+                        true,
+                    );
+                    const increase = drawer.getByRole("button", {
+                        name: "Increase Clear-view safety glasses quantity",
+                    });
+                    await increase.press("Enter");
+                    await drawer
+                        .getByRole("status")
+                        .filter({ hasText: "2 items in your cart" })
+                        .waitFor();
+                    assert.equal(
+                        await increase.evaluate(
+                            (button) => button === document.activeElement,
+                        ),
+                        true,
+                    );
+                    await drawer
+                        .getByRole("button", {
+                            name: "Decrease Clear-view safety glasses quantity",
+                        })
+                        .press("Enter");
+                    await drawer
+                        .getByRole("status")
+                        .filter({ hasText: "1 item in your cart" })
+                        .waitFor();
                     await drawer
                         .getByRole("button", {
                             name: "Save Clear-view safety glasses for later",
                         })
-                        .click();
+                        .press("Enter");
                     await drawer
                         .getByRole("heading", {
                             name: "Your next essentials start here.",
                         })
                         .waitFor();
+                    const savedStatus = drawer.getByRole("status").filter({
+                        hasText:
+                            "Saved Clear-view safety glasses for later. 0 items in your cart.",
+                    });
+                    await savedStatus.waitFor();
+                    assert.match(
+                        await savedStatus.ariaSnapshot(),
+                        /status[\s\S]*Saved Clear-view safety glasses for later/,
+                    );
+                    assert.equal(
+                        await drawer
+                            .getByRole("button", { name: "Close cart" })
+                            .evaluate(
+                                (button) => button === document.activeElement,
+                            ),
+                        true,
+                    );
                     await page.keyboard.press("Escape");
                     await drawer.waitFor({ state: "hidden" });
                     assert.equal(

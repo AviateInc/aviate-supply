@@ -136,7 +136,7 @@ Customers can reopen sandbox orders from Your Account or Your Orders. The list s
 - [x] SHOP-11: Support quote requests for eligible carts, with versioned pricing, expiry and conversion rules.
 - [ ] SHOP-12: Finish responsive, keyboard, focus, screen-reader and light/dark acceptance for shopping and cart flows.
 
-Category, subcategory, supplier and brand navigation, product fields and availability displays were exercised with synthetic catalog rows. SHOP-01, SHOP-04 and SHOP-07 remain open until Grainger and Staples grant access to approved content and supply availability, lead times, restrictions and pricing timestamps. Chromium verified desktop, a 320 px mobile viewport, keyboard navigation, dialog focus and light/dark persistence. SHOP-12 still requires hands-on screen-reader acceptance. [Shopping behavior and verification](shopping.md)
+Category, subcategory, supplier and brand navigation, product fields and availability displays were exercised with synthetic catalog rows. SHOP-01, SHOP-04 and SHOP-07 remain open until Grainger and Staples grant access to approved content and supply availability, lead times, restrictions and pricing timestamps. Chromium verified desktop, a 320 px mobile viewport, keyboard navigation, cart status semantics and focus recovery, and light/dark persistence. SHOP-12 still requires [hands-on screen-reader acceptance](shopping.md#screen-reader-acceptance-for-shop-12).
 
 **Shopping acceptance:** customers can find actual approved products, see their permitted prices and build a valid durable cart across devices/sessions.
 
@@ -325,6 +325,8 @@ ST-05 has an offline PO, order confirmation and ASN round trip. A sandbox order'
 - [ ] LIVE-11: Obtain Grainger, Staples and each intended buyer's relevant integration acceptance; record evidence separately from local automated tests.
 - [ ] LIVE-12: Run and reconcile an authorized end-to-end purchase: customer payment or buyer PO → supplier acceptance → shipment → invoice/credit handling before enabling broad purchasing.
 - [ ] LIVE-13: Review code and tests against the repository’s engineering standards. Audit correctness, access boundaries, accessibility, dependency hygiene, recovery paths and migration safety. Review test coverage for core workflows and known failures, remove flaky or redundant tests, and close priority gaps. Record evidence from lint, formatting, type checks, unit and integration tests, builds and browser smoke tests. Track remaining findings by severity and owner.
+    - [x] Add checkout, shopping, organization purchasing, customer account, and finance browser regressions to the CI verification job. [Code and test quality verification](verification.md#code-and-test-quality-verification)
+    - [x] Cover Staples persistence failures before and after transport and during confirmation and shipment writes. Verify safe retry, complete rollback, and visibility of unresolved attempts. [Staples recovery verification](verification.md#staples-recovery-verification)
 
 ## Recommended delivery order
 

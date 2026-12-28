@@ -192,3 +192,29 @@ The split-package follow-up verified that two concurrent shipment requests could
 After `npm run build`, `npm run test:account-followup` uses a disposable PostgreSQL database and Chromium. A mobile customer saves and reloads their contact preferences, sees recent orders, in-transit packages and active quotes, and follows the quote link into the shopping workspace. The receipt download uses saved order prices and is denied to another user in the same organization. The account overview includes earlier single shipments and omits delivered packages.
 
 The organization checkout check enables a destination policy through the administrator UI. Personal addresses, addresses from another organization, and shipping-only addresses used for billing are rejected for organization checkout. Confirming an older review fails after the policy is enabled or a destination is archived. A fresh review confirms using distinct approved shipping and billing addresses and persists both snapshots. The personal checkout review remains available.
+
+## Code and test quality verification
+
+The [CI workflow](../.github/workflows/ci.yml) runs the existing checkout, shopping, organization purchasing, account follow-up and finance Chromium suites against the standalone build. Each suite creates disposable PostgreSQL fixtures. The separate Compose job still exercises Keycloak sign-in, service readiness and database backup and restore.
+
+The local baseline passed lint, formatting, TypeScript, all 62 tests, the production build, the auth UI smoke tests, and all five Chromium suites.
+
+| Area                                | Evidence                                                                                                                                             |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Checkout and purchasing             | Concurrent confirmation, stale reviews, ownership, order history, and organization approval and spend reports.                                       |
+| Shopping and accounts               | Cart dialog focus and status messages, quick-order review, quotes, profile photo isolation, delivery destinations, and private receipts.             |
+| Finance and supplier reconciliation | Browser checks for scoped finance CSV downloads and analytics. The database tests cover Staples replay, shipment discrepancies, and role boundaries. |
+| Dependencies                        | The local npm advisory scan returned zero findings for the current lockfile, including development dependencies.                                     |
+
+The wider LIVE-13 review remains open. Engineering still needs to review the broader test inventory and recovery paths. The [shopping screen-reader walkthrough](shopping.md#screen-reader-acceptance-for-shop-12) and partner recovery exercises have their own acceptance tasks.
+
+### Staples recovery verification
+
+The offline Staples suite injects persistence failures while running against disposable PostgreSQL. Four regression cases exercise these boundaries.
+
+- A PO insert fails before commit. No supplier transmission occurs, the claim rolls back, and a retry sends one PO.
+- The mock supplier returns a successful receipt, then the receipt status write fails. The durable attempt stays in `sending` with the original payload ID. Repeating the command returns that attempt without a second transmission. The reconciliation filter finds the attempt once it passes the unresolved-send threshold.
+- An order confirmation fails after writing its lines. The header and lines roll back together, and the same confirmation can be delivered again.
+- An ASN fails after writing its package quantities. The shipment and quantities roll back together, and the same ASN can be delivered again without duplicating fulfillment.
+
+These cases run through `npm run check`. Live supplier recovery, approved resubmission, and worker crash recovery remain under ST-06 and OPS-03.

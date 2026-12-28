@@ -94,12 +94,21 @@ function confirmation(orderId: string, poPayloadId: string) {
     </cXML>`;
 }
 
-test("Staples test PO, order confirmation and split ASNs are reconciled once and shipments are scoped to the owner", async () => {
+test("Staples test PO, order confirmation and split ASNs are reconciled once and shipments are scoped to the owner", async (context) => {
     const pg = createTestPostgres();
     const query = pg.query.bind(pg);
+    let fault: { statement: string; beforeWrite?: boolean } | undefined;
+    const queryWithFault = async (statement: string, values?: unknown[]) => {
+        if (!fault || !statement.startsWith(fault.statement))
+            return query(statement, values);
+        const { beforeWrite } = fault;
+        fault = undefined;
+        if (!beforeWrite) await query(statement, values);
+        throw new Error("Injected Staples persistence failure");
+    };
     const database = {
-        query,
-        connect: async () => ({ query, release() {} }),
+        query: queryWithFault,
+        connect: async () => ({ query: queryWithFault, release() {} }),
     } as unknown as AuthDatabase;
     try {
         const dir = new URL("../db/", import.meta.url);
@@ -188,6 +197,23 @@ test("Staples test PO, order confirmation and split ASNs are reconciled once and
             () => receive(notice(orderId, "P1", 2)),
             /No eligible/,
         );
+        await context.test(
+            "a failed PO claim rolls back before transport",
+            async () => {
+                fault = {
+                    statement: "INSERT INTO staples_test_purchase_orders",
+                };
+                await assert.rejects(
+                    () => send(),
+                    /Injected Staples persistence failure/,
+                );
+                assert.equal(transmissions, 0);
+                assert.equal(
+                    await getStaplesAttempt(admin, orderId, database),
+                    null,
+                );
+            },
+        );
         const sent = await send();
         assert.equal(sent.status, "received");
         assert.equal(sent.replayed, false);
@@ -257,6 +283,31 @@ test("Staples test PO, order confirmation and split ASNs are reconciled once and
         await assert.rejects(
             () => confirm(accepted.replace("1.2.008", "1.2.999")),
             /Invalid Staples test XML/,
+        );
+        await context.test(
+            "a failed confirmation rolls back its header and lines",
+            async () => {
+                fault = {
+                    statement: "INSERT INTO staples_test_confirmation_items",
+                };
+                await assert.rejects(
+                    () => confirm(accepted),
+                    /Injected Staples persistence failure/,
+                );
+                assert.deepEqual(
+                    (await getStaplesAttempt(admin, orderId, database))
+                        ?.confirmations,
+                    [],
+                );
+                assert.equal(
+                    (
+                        await query(
+                            "SELECT confirmation_id FROM staples_test_confirmation_items",
+                        )
+                    ).rows.length,
+                    0,
+                );
+            },
         );
         const confirmed = await confirm(accepted);
         assert.equal(confirmed.replayed, false);
@@ -348,6 +399,36 @@ test("Staples test PO, order confirmation and split ASNs are reconciled once and
                     ),
                 ),
             /Unsupported/,
+        );
+        await context.test(
+            "a failed ASN rolls back its package and quantities",
+            async () => {
+                fault = {
+                    statement: "INSERT INTO staples_test_shipment_items",
+                };
+                await assert.rejects(
+                    () => receive(first),
+                    /Injected Staples persistence failure/,
+                );
+                assert.deepEqual(
+                    (await getStaplesAttempt(admin, orderId, database))
+                        ?.shipments,
+                    [],
+                );
+                assert.deepEqual(
+                    (await getAccountOrder(owner, orderId, database))
+                        ?.staplesTestPackages,
+                    [],
+                );
+                assert.equal(
+                    (
+                        await query(
+                            "SELECT shipment_id FROM staples_test_shipment_items",
+                        )
+                    ).rows.length,
+                    0,
+                );
+            },
         );
         const shipment = await receive(first);
         assert.equal(shipment.replayed, false);
@@ -470,18 +551,59 @@ test("Staples test PO, order confirmation and split ASNs are reconciled once and
             ["PO response needs reconciliation"],
         );
         const staleId = await createOrder();
+        await context.test(
+            "a lost receipt write never resends a PO already handed to transport",
+            async () => {
+                let deliveredXml = "";
+                fault = {
+                    statement: "UPDATE staples_test_purchase_orders",
+                    beforeWrite: true,
+                };
+                await assert.rejects(
+                    () =>
+                        sendStaplesTestPurchaseOrder(
+                            admin,
+                            staleId,
+                            {
+                                ...options,
+                                transport: async (xml) => {
+                                    deliveredXml = xml;
+                                    return {
+                                        ok: true,
+                                        xml: '<cXML><Response><Status code="200" text="OK"/></Response></cXML>',
+                                    };
+                                },
+                            },
+                            database,
+                        ),
+                    /Injected Staples persistence failure/,
+                );
+                const saved = await getStaplesAttempt(admin, staleId, database);
+                assert.ok(saved);
+                assert.ok(
+                    deliveredXml.includes(`payloadID="${saved.payloadId}"`),
+                );
+                assert.equal(saved.status, "sending");
+                assert.deepEqual(await send(staleId), {
+                    status: "sending",
+                    payloadId: saved.payloadId,
+                    replayed: true,
+                });
+                assert.equal(transmissions, 1);
+                await assert.rejects(
+                    () => confirm(confirmation(staleId, saved.payloadId)),
+                    /No matching/,
+                );
+            },
+        );
         const freshId = await createOrder();
         await query(
-            `INSERT INTO staples_test_purchase_orders(order_id,payload_id,status,lines,submitted_at)
-             VALUES ($1,$2,'sending','[]',now()-make_interval(mins=>$5)),
-                    ($3,$4,'sending','[]',now())`,
-            [
-                staleId,
-                randomUUID(),
-                freshId,
-                randomUUID(),
-                staplesStalledMinutes + 1,
-            ],
+            "UPDATE staples_test_purchase_orders SET submitted_at=now()-make_interval(mins=>$2) WHERE order_id=$1",
+            [staleId, staplesStalledMinutes + 1],
+        );
+        await query(
+            "INSERT INTO staples_test_purchase_orders(order_id,payload_id,status,lines) VALUES ($1,$2,'sending','[]')",
+            [freshId, randomUUID()],
         );
         const list = (search = "", reviewOnly = false) =>
             listStaplesAttempts(

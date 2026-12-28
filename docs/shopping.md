@@ -16,7 +16,17 @@ Store verified attributes and links in `products.shopping_details` using `imageU
 ## Verification
 
 - `npm run check` includes database coverage for scoped pricing and purchase eligibility, pack quantities, saved-list ownership, and quote replay, versions, expiration and price changes.
-- After `npm run build`, run `npm run test:shopping` with Docker and Playwright Chromium installed. It starts isolated PostgreSQL and standalone app instances. The browser checks fixture catalog navigation and product details, keyboard search, comparison table semantics, CSV review, save-for-later, checkout from a quote, dialog focus, responsive layout and theme persistence.
+- After `npm run build`, run `npm run test:shopping` with Docker and Playwright Chromium installed. It starts isolated PostgreSQL and standalone app instances. The browser checks fixture catalog navigation and product details, keyboard search, comparison table semantics, CSV review, save-for-later, checkout from a quote, dialog focus, responsive layout and theme persistence. The cart checks also verify that the open dialog exposes quantity and save-for-later updates as status messages, that focus stays on a retained quantity control, and that focus moves to the close button when the focused item disappears.
 - The catalog load benchmark completed 280 requests against two million synthetic live-mode rows with zero failures. The organization pricing benchmark completed 72 concurrent-scenario requests with zero failures. The checkout regression exercised sandbox checkout, tracked orders and reorder.
 
 Hands-on screen-reader acceptance and verification using approved Grainger and Staples listings remain open.
+
+### Screen-reader acceptance for SHOP-12
+
+Use an account with demo catalog access and a screen reader such as Narrator with Edge. Record the screen reader and browser versions and the announcements you hear.
+
+1. Navigate from the skip link to the catalog, search by SKU, and verify the results count and product links can be found by keyboard.
+2. Compare two products. Navigate the comparison table and verify the product and specification headers provide context for each value.
+3. Add a product and open the cart. Check that the dialog has a name, focus enters it, and tabbing keeps the background controls out of the dialog’s tab sequence.
+4. Increase and decrease quantity, then save the last product for later. Listen for the updated item count and the save confirmation. Verify focus moves to **Close cart** when the line disappears, and **Escape** returns focus to the cart button.
+5. Run a quick order with one valid SKU and one unmatched row. Verify focus moves to the review region and the unmatched status is readable. Repeat the cart checks at a narrow viewport and in both color themes.
