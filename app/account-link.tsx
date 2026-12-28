@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { UserRound } from "lucide-react";
+import ProfileAvatar from "./profile-avatar";
 
 export default function AccountLink() {
     const pathname = usePathname();
     const [name, setName] = useState<string | null>(null);
+    const [photo, setPhoto] = useState<string | null>(null);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -31,9 +32,16 @@ export default function AccountLink() {
                         ? session.user.name.trim()
                         : "";
                 setName(fullName || null);
+                setPhoto(
+                    fullName && typeof session.user.photoVersion === "string"
+                        ? session.user.photoVersion
+                        : null,
+                );
             } catch {
-                if (!controller.signal.aborted && request === sequence)
+                if (!controller.signal.aborted && request === sequence) {
                     setName(null);
+                    setPhoto(null);
+                }
             }
         }
 
@@ -63,7 +71,7 @@ export default function AccountLink() {
             }
             title={name || "Account"}
         >
-            <UserRound size={21} aria-hidden="true" />
+            <ProfileAvatar key={photo} version={photo} size={21} />
             <span>{name || "Account"}</span>
         </Link>
     );

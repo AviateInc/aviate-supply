@@ -323,6 +323,7 @@ ST-05 has an offline PO, order confirmation and ASN round trip. A sandbox order'
 - [ ] LIVE-10: Complete owner acceptance for mobile/desktop, keyboard/screen-reader workflows, light/dark appearance and all dashboard states.
 - [ ] LIVE-11: Obtain Grainger, Staples and each intended buyer's relevant integration acceptance; record evidence separately from local automated tests.
 - [ ] LIVE-12: Run and reconcile an authorized end-to-end purchase: customer payment or buyer PO → supplier acceptance → shipment → invoice/credit handling before enabling broad purchasing.
+- [ ] LIVE-13: Review code and tests against the repository’s engineering standards. Audit correctness, access boundaries, accessibility, dependency hygiene, recovery paths and migration safety. Review test coverage for core workflows and known failures, remove flaky or redundant tests, and close priority gaps. Record evidence from lint, formatting, type checks, unit and integration tests, builds and browser smoke tests. Track remaining findings by severity and owner.
 
 ## Recommended delivery order
 

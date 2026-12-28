@@ -2138,6 +2138,12 @@ body,
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.profile-avatar {
+    display: block;
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+}
 .account-link:hover {
     color: #ffffff;
 }
@@ -2301,6 +2307,69 @@ body,
     gap: 7px;
     font-size: 13px;
     margin-top: 14px;
+}
+.account-photo-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 14px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+}
+.account-photo-preview {
+    width: 58px;
+    height: 58px;
+    flex: 0 0 58px;
+    display: grid;
+    place-items: center;
+    color: var(--accent-text);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+}
+.account-photo-preview > svg {
+    width: 26px;
+    height: 26px;
+}
+.account-photo-fields {
+    flex: 1 1 180px;
+    min-width: 0;
+}
+.account-photo-fields label {
+    display: grid;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.account-photo-fields input {
+    width: 100%;
+    min-width: 0;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 400;
+}
+.account-photo-fields input::file-selector-button {
+    padding: 6px 10px;
+    margin-inline-end: 8px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font: inherit;
+}
+.account-photo-fields p {
+    margin: 5px 0 0;
+}
+.account-photo-fields p:empty {
+    margin: 0;
+}
+.account-photo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.account-photo-actions button[type="button"] {
+    border: 1px solid var(--line);
+    color: var(--ink);
 }
 .membership-list {
     padding: 0;

@@ -1,4 +1,6 @@
-export async function readBody(request: Request, maxBytes = 256_000) {
+export class RequestBodyTooLarge extends Error {}
+
+export async function readBodyBytes(request: Request, maxBytes: number) {
     const reader = request.body?.getReader();
     if (!reader) throw new Error("Missing request body");
 
@@ -12,13 +14,17 @@ export async function readBody(request: Request, maxBytes = 256_000) {
         total += value.byteLength;
         if (total > maxBytes) {
             await reader.cancel();
-            throw new Error("Request body too large");
+            throw new RequestBodyTooLarge("Request body too large");
         }
 
         chunks.push(value);
     }
 
-    return Buffer.concat(chunks).toString("utf8");
+    return Buffer.concat(chunks);
+}
+
+export async function readBody(request: Request, maxBytes = 256_000) {
+    return (await readBodyBytes(request, maxBytes)).toString("utf8");
 }
 
 export function sameOrigin(request: Request) {

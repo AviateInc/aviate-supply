@@ -13,6 +13,8 @@ import { can } from "@/lib/auth/permissions";
 import { authSettings } from "@/lib/auth/settings";
 import AccountActivity from "./account-activity";
 import { staffNavigation } from "@/lib/staff-navigation";
+import { profilePhotoVersion } from "@/lib/profile-photo";
+import ProfilePhotoForm from "./profile-photo-form";
 
 export const metadata = { title: "Your account | Aviate Supply" };
 export const dynamic = "force-dynamic";
@@ -43,6 +45,7 @@ export default async function Account() {
 
     if (!session) redirect("/sign-in?returnTo=%2Faccount");
     const settings = authSettings()!;
+    const photoVersion = await profilePhotoVersion(session.user.id);
 
     return (
         <AccountFrame staffNavigation={staffNavigation(session)}>
@@ -71,6 +74,10 @@ export default async function Account() {
                     <UserRound size={25} />
                     <h2>Your profile</h2>
 
+                    <ProfilePhotoForm
+                        ownerId={session.user.id}
+                        initialVersion={photoVersion}
+                    />
                     <dl>
                         <dt>Name</dt>
                         <dd>{session.user.name}</dd>

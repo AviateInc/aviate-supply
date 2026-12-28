@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { cp } from "node:fs/promises";
 import { chromium, devices } from "playwright";
+import sharp from "sharp";
 import { createAccountSession, type AuthDatabase } from "../lib/auth/session";
 import { sessionCookie } from "../lib/auth/settings";
 import {
@@ -150,6 +151,172 @@ async function main() {
                     );
 
                     await buyer.page.goto(origin + "/account");
+                    const photoPath = "/api/account/profile-photo";
+                    const upload = buyer.page.getByLabel("Profile photo", {
+                        exact: true,
+                    });
+                    const makePhoto = (background: string) =>
+                        sharp({
+                            create: {
+                                width: 320,
+                                height: 240,
+                                channels: 3,
+                                background,
+                            },
+                        })
+                            .jpeg()
+                            .withMetadata({ orientation: 6 })
+                            .toBuffer();
+                    await upload.setInputFiles({
+                        name: "invalid.png",
+                        mimeType: "image/png",
+                        buffer: Buffer.from("invalid image fixture"),
+                    });
+                    await buyer.page
+                        .getByRole("button", { name: "Save photo" })
+                        .click();
+                    await buyer.page
+                        .getByRole("alert")
+                        .filter({ hasText: "Choose a still JPEG" })
+                        .waitFor();
+                    async function savePhoto(background: string) {
+                        await upload.setInputFiles({
+                            name: "fixture.jpg",
+                            mimeType: "image/jpeg",
+                            buffer: await makePhoto(background),
+                        });
+                        await buyer.page
+                            .getByRole("button", { name: "Save photo" })
+                            .click();
+                        await buyer.page
+                            .getByRole("status")
+                            .filter({ hasText: "Profile photo saved." })
+                            .waitFor();
+                        const avatar = buyer.page.getByRole("img", {
+                            name: "Your profile photo",
+                        });
+                        const src = await avatar.evaluate(
+                            (element) => (element as HTMLImageElement).src,
+                        );
+                        const url = new URL(src, origin);
+                        assert.equal(url.origin, origin);
+                        assert.equal(url.pathname, photoPath);
+                        assert.ok(url.searchParams.has("v"));
+                        return url.pathname + url.search;
+                    }
+                    const firstPhoto = await savePhoto("#273d56");
+                    const stored = await buyer.get(firstPhoto);
+                    assert.equal(stored.status(), 200);
+                    assert.equal(
+                        stored.headers()["content-type"],
+                        "image/webp",
+                    );
+                    assert.match(
+                        stored.headers()["cache-control"],
+                        /private, no-store/,
+                    );
+                    const image = await sharp(await stored.body()).metadata();
+                    assert.deepEqual(
+                        [
+                            image.width,
+                            image.height,
+                            image.orientation,
+                            image.exif,
+                        ],
+                        [256, 256, undefined, undefined],
+                    );
+                    assert.equal((await admin.get(firstPhoto)).status(), 404);
+                    assert.equal(
+                        (await fetch(origin + firstPhoto)).status,
+                        401,
+                    );
+                    assert.equal(
+                        (
+                            await buyer.page.request.delete(
+                                origin + photoPath,
+                                {
+                                    headers: {
+                                        origin: "https://example.invalid",
+                                        "x-profile-owner": buyer.id,
+                                    },
+                                },
+                            )
+                        ).status(),
+                        403,
+                    );
+                    assert.equal(
+                        (
+                            await admin.page.request.delete(
+                                origin + photoPath,
+                                {
+                                    headers: {
+                                        origin,
+                                        "x-profile-owner": buyer.id,
+                                    },
+                                },
+                            )
+                        ).status(),
+                        409,
+                    );
+                    assert.equal(
+                        (
+                            await buyer.page.request.put(origin + photoPath, {
+                                headers: {
+                                    origin,
+                                    "x-profile-owner": buyer.id,
+                                },
+                                data: Buffer.alloc(5 * 1024 * 1024 + 1),
+                            })
+                        ).status(),
+                        413,
+                    );
+                    await buyer.page.reload();
+                    await buyer.page
+                        .getByRole("img", { name: "Your profile photo" })
+                        .waitFor();
+                    const storefront = await buyer.page.context().newPage();
+                    storefront.setDefaultTimeout(10000);
+                    await storefront.goto(origin);
+                    const headerPhoto = storefront.locator(".account-link img");
+                    await headerPhoto.waitFor();
+                    assert.equal(
+                        await headerPhoto.evaluate(
+                            (element) => (element as HTMLImageElement).src,
+                        ),
+                        origin + firstPhoto,
+                    );
+                    const replacement = await savePhoto("#d4af37");
+                    assert.notEqual(replacement, firstPhoto);
+                    assert.equal((await buyer.get(firstPhoto)).status(), 404);
+                    await storefront.reload();
+                    await headerPhoto.waitFor();
+                    assert.equal(
+                        await headerPhoto.evaluate(
+                            (element) => (element as HTMLImageElement).src,
+                        ),
+                        origin + replacement,
+                    );
+                    await buyer.page
+                        .getByRole("button", { name: "Remove photo" })
+                        .click();
+                    await buyer.page
+                        .getByRole("status")
+                        .filter({ hasText: "Profile photo removed." })
+                        .waitFor();
+                    await storefront.reload();
+                    await storefront
+                        .getByRole("link", { name: /^Your account, / })
+                        .waitFor();
+                    assert.equal(
+                        await storefront.locator(".account-link img").count(),
+                        0,
+                    );
+                    await storefront.close();
+                    assert.equal((await buyer.get(replacement)).status(), 404);
+                    console.log(
+                        "PASS private profile photo upload, replacement, header display, and removal",
+                    );
+
                     await buyer.page
                         .getByRole("link", {
                             name: "Manage contact preferences",
