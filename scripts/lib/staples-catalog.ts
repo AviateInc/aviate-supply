@@ -117,7 +117,7 @@ export function normalizeStaplesExhibit(
         no_change: 0,
         delete: 0,
         no_price: 0,
-    }
+    };
     for (const [index, row] of data.entries()) {
         if (
             index <= headerIndex ||

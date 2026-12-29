@@ -39,33 +39,69 @@ export default function CatalogPagination({
         );
     }
 
-    const { page, pageCount } = catalog;
+    return (
+        <NumberedCatalogPagination
+            page={catalog.page}
+            pageCount={catalog.pageCount}
+            hrefForPage={(page) => catalogHref(filters, { page })}
+            pending={pending}
+            goToPage={goToPage}
+        />
+    );
+}
+
+export function NumberedCatalogPagination({
+    page,
+    pageCount,
+    hrefForPage,
+    action,
+    query,
+    pending = false,
+    goToPage,
+}: {
+    page: number;
+    pageCount: number;
+    hrefForPage: (page: number) => string;
+    action?: string;
+    query?: Record<string, string>;
+    pending?: boolean;
+    goToPage?: (page: number) => void;
+}) {
     if (pageCount < 2) return null;
     return (
         <nav className="catalog-pagination" aria-label="Catalog pagination">
             {page > 1 && (
                 <Link
                     className="button navy"
-                    href={catalogHref(filters, { page: page - 1 })}
+                    href={hrefForPage(page - 1)}
                     prefetch={false}
                 >
                     Previous
                 </Link>
             )}
             <form
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    const target = Number(
-                        new FormData(event.currentTarget).get("page"),
-                    );
-                    if (
-                        Number.isSafeInteger(target) &&
-                        target >= 1 &&
-                        target <= pageCount
-                    )
-                        goToPage(target);
-                }}
+                action={action}
+                method="get"
+                onSubmit={
+                    goToPage
+                        ? (event) => {
+                              event.preventDefault();
+                              const target = Number(
+                                  new FormData(event.currentTarget).get("page"),
+                              );
+                              if (
+                                  Number.isSafeInteger(target) &&
+                                  target >= 1 &&
+                                  target <= pageCount
+                              )
+                                  goToPage(target);
+                          }
+                        : undefined
+                }
             >
+                {Object.entries(query ?? {}).map(([name, value]) => (
+                    <input key={name} type="hidden" name={name} value={value} />
+                ))}
                 <label>
                     Page{" "}
                     <input
@@ -91,7 +127,7 @@ export default function CatalogPagination({
             {page < pageCount && (
                 <Link
                     className="button navy"
-                    href={catalogHref(filters, { page: page + 1 })}
+                    href={hrefForPage(page + 1)}
                     prefetch={false}
                 >
                     Next

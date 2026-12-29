@@ -7,6 +7,7 @@ import {
     staplesCatalogPreviewPath,
 } from "@/lib/staples-catalog-preview";
 import WorkspaceFrame from "../workspace-frame";
+import { NumberedCatalogPagination } from "../../catalog-pagination";
 import PreviewImage from "./preview-image";
 
 export const metadata = {
@@ -28,7 +29,7 @@ export default async function StaplesCatalogPreview({
         );
     if (!can(session, "catalog:read")) notFound();
     const params = await searchParams;
-    const { batch, products, search, page, hasNext } =
+    const { batch, products, search, page, pageCount } =
         await readStaplesCatalogPreview(session, {
             search: params.q,
             page: params.page,
@@ -36,6 +37,7 @@ export default async function StaplesCatalogPreview({
             if (error instanceof AccessDenied) notFound();
             throw error;
         });
+    const query = search ? { q: search } : undefined;
     return (
         <WorkspaceFrame
             session={session}
@@ -117,34 +119,15 @@ export default async function StaplesCatalogPreview({
                     </h2>
                 </section>
             )}
-            {(page > 1 || hasNext) && (
-                <nav
-                    className="shopping-links"
-                    aria-label="Staples catalog pages"
-                >
-                    {page > 1 && (
-                        <Link
-                            href={{
-                                pathname: staplesCatalogPreviewPath,
-                                query: { q: search, page: page - 1 },
-                            }}
-                        >
-                            Previous page
-                        </Link>
-                    )}
-                    <span>Page {page}</span>
-                    {hasNext && (
-                        <Link
-                            href={{
-                                pathname: staplesCatalogPreviewPath,
-                                query: { q: search, page: page + 1 },
-                            }}
-                        >
-                            Next page
-                        </Link>
-                    )}
-                </nav>
-            )}
+            <NumberedCatalogPagination
+                page={page}
+                pageCount={pageCount}
+                action={staplesCatalogPreviewPath}
+                query={query}
+                hrefForPage={(target) =>
+                    `${staplesCatalogPreviewPath}?${new URLSearchParams({ ...query, page: String(target) })}`
+                }
+            />
         </WorkspaceFrame>
     );
 }

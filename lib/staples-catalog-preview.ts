@@ -1,9 +1,9 @@
 import { AccessDenied, requirePermission } from "./auth/permissions";
 import type { AccountSession, AuthDatabase } from "./auth/session";
+import { catalogPageSize } from "./catalog-query";
 import { db } from "./db";
 
 export const staplesCatalogPreviewPath = "/admin/staples-catalog";
-const pageSize = 24;
 
 type ExhibitProduct = {
     sourceRow: number;
@@ -61,10 +61,6 @@ export async function readStaplesCatalogPreview(
             ? input.search.replaceAll("\0", "").trim().slice(0, 100)
             : "";
     const requested = typeof input.page === "string" ? Number(input.page) : 1;
-    const page =
-        Number.isSafeInteger(requested) && requested > 0
-            ? Math.min(requested, 10000)
-            : 1;
     const {
         rows: [batch],
     } = await connection.query<{ id: string; effectiveOn: string }>(
@@ -73,8 +69,23 @@ export async function readStaplesCatalogPreview(
          ORDER BY effective_on DESC,staged_at DESC,id DESC LIMIT 1`,
     );
     if (!batch)
-        return { batch: null, products: [], search, page, hasNext: false };
+        return { batch: null, products: [], search, page: 1, pageCount: 0 };
 
+    const scope = `FROM staples_catalog_private.exhibit_rows
+        WHERE batch_id=$1 AND action<>'delete' AND (
+            $2='' OR starts_with(sku,upper($2)) OR strpos(lower(source_fields->>'DESCRIPTION'),lower($2))>0
+        )`;
+    const {
+        rows: [count],
+    } = await connection.query<{ total: number }>(
+        `SELECT count(*)::int AS total ${scope}`,
+        [batch.id, search],
+    );
+    const pageCount = Math.ceil(count.total / catalogPageSize);
+    const page =
+        Number.isSafeInteger(requested) && requested > 0
+            ? Math.min(requested, Math.max(pageCount, 1))
+            : 1;
     const { rows } = await connection.query<ExhibitProduct>(
         `SELECT source_row AS "sourceRow",sku,source_fields->>'DESCRIPTION' AS name,
                source_fields->>'MFR NAME' AS brand,order_uom AS "orderUnit",
@@ -82,20 +93,18 @@ export async function readStaplesCatalogPreview(
                source_fields->>'IMAGE LINK' AS image,
                CASE WHEN action<>'no_price' AND partner_cost>0
                     THEN round(partner_cost,2)::text END AS "partnerCost"
-         FROM staples_catalog_private.exhibit_rows
-         WHERE batch_id=$1 AND action<>'delete' AND (
-             $2='' OR starts_with(sku,upper($2)) OR strpos(lower(source_fields->>'DESCRIPTION'),lower($2))>0
-         )
+         ${scope}
          ORDER BY source_row LIMIT $3 OFFSET $4`,
-        [batch.id, search, pageSize + 1, (page - 1) * pageSize],
+        [batch.id, search, catalogPageSize, (page - 1) * catalogPageSize],
     );
     return {
         batch,
-        products: rows
-            .slice(0, pageSize)
-            .map((row) => ({ ...row, image: staplesPreviewImage(row.image) })),
+        products: rows.map((row) => ({
+            ...row,
+            image: staplesPreviewImage(row.image),
+        })),
         search,
         page,
-        hasNext: page < 10000 && rows.length > pageSize,
+        pageCount,
     };
 }

@@ -198,6 +198,9 @@ test("the Staples preview shows images and partner cost to catalog staff and hid
     product[30] = "8.4499999999999993";
     const hidden = fixtureRow("0002", "Delete");
     const unpriced = fixtureRow("0003", "No Price Available At This Time");
+    const paged = Array.from({ length: 25 }, (_, index) =>
+        fixtureRow(`PAGED-${index + 1}`, "Add"),
+    );
     assert.equal(
         staplesPreviewImage("https://content.etilize.com/225/fixture.jpg"),
         "https://content.etilize.com/225/fixture.jpg",
@@ -242,7 +245,14 @@ test("the Staples preview shows images and partner cost to catalog staff and hid
                 fileName: "fixture.xlsx",
                 sha256: "2".repeat(64),
                 ...normalizeStaplesExhibit(
-                    [header, product, hidden, unpriced],
+                    [
+                        header,
+                        product,
+                        hidden,
+                        unpriced,
+                        ...paged,
+                        fixtureRow("PAGED-26", "Delete"),
+                    ],
                     sheet,
                 ),
             },
@@ -291,6 +301,25 @@ test("the Staples preview shows images and partner cost to catalog staff and hid
             database,
         );
         assert.equal(unavailable.products[0].partnerCost, null);
+        const firstPage = await readStaplesCatalogPreview(
+            staff,
+            { search: "paged-", page: "bogus" },
+            database,
+        );
+        assert.equal(firstPage.pageCount, 2);
+        assert.equal(firstPage.page, 1);
+        assert.equal(firstPage.products.length, 24);
+        const lastPage = await readStaplesCatalogPreview(
+            staff,
+            { search: "paged-", page: "99999" },
+            database,
+        );
+        assert.equal(lastPage.pageCount, 2);
+        assert.equal(lastPage.page, 2);
+        assert.deepEqual(
+            lastPage.products.map(({ sku }) => sku),
+            ["PAGED-25"],
+        );
         await query("UPDATE app_users SET disabled_at=now() WHERE id=$1", [
             user.id,
         ]);
