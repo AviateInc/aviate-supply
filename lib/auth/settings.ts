@@ -97,6 +97,7 @@ export const authReturnPaths = [
     "/admin/organizations",
     "/admin/sandbox-orders",
     "/admin/staples-reconciliation",
+    "/admin/staples-catalog",
     "/admin/platform-status",
     "/admin/finance",
     "/admin/analytics",

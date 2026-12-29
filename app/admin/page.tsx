@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { sandboxOrdersEnabled } from "@/lib/sandbox-orders";
+import { staplesCatalogPreviewPath } from "@/lib/staples-catalog-preview";
 import WorkspaceFrame from "./workspace-frame";
 import AccountFrame from "../account-frame";
 
@@ -63,12 +64,16 @@ export default async function Admin() {
 
                 {can(session, "catalog:read") && (
                     <section className="account-card">
-                        <span className="workspace-status">Coming next</span>
                         <h2>Catalog operations</h2>
                         <p>
-                            Product publishing and catalog quality tools are
-                            being prepared.
+                            Review staged Staples products and supplier images.
                         </p>
+                        <Link
+                            className="button navy"
+                            href={staplesCatalogPreviewPath}
+                        >
+                            Open Staples catalog preview
+                        </Link>
                     </section>
                 )}
 

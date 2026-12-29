@@ -244,6 +244,8 @@ The Finance workspace implements scope-checked sandbox eCommerce metrics, an ord
 - [ ] ST-02: Configure the agreed file-transfer channel and secret references without committing credentials or asking for already-provided secrets again.
 - [ ] ST-03: Confirm Staples account mappings, document types, identifiers, units, classifications, pricing, taxes and freight rules.
 - [ ] ST-04: Implement validated, staged catalog ingestion with product updates/deletions, duplicate-file detection and reconciliation.
+    - [x] Stage the Staples exhibit in private PostgreSQL tables, preserve supplier actions and exact source amounts, flag duplicate SKUs, and verify identical-file replay. Catalog publication and applying approved updates or deletions remain open. [Staples catalog ingestion](staples-catalog-ingestion.md)
+    - [x] Add a catalog staff preview of staged Staples product images and partner costs, searchable by SKU or product name. [Staples catalog preview](staples-catalog-ingestion.md#preview-product-images)
 - [ ] ST-05: Implement agreed PO/order acknowledgments, invoice and shipment/ASN workflows with durable document receipt and deduplication.
 - [ ] ST-06: Build file/document queues, quarantine/rejection reasons, retry controls and alerting with payload/credential redaction.
     - [x] ST-06 / ADM-09 visibility. Platform administrators can review saved Staples test PO attempts, confirmation estimates and split ASNs, and filter unresolved sends and shipment discrepancies. [Staples reconciliation](staples-cxml-test.md#reconciliation-workspace)

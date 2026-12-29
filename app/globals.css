@@ -2840,6 +2840,47 @@ body,
     height: auto;
     object-fit: contain;
 }
+.staples-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    gap: 16px;
+}
+.staples-preview-card {
+    min-width: 0;
+    padding: 16px;
+    overflow-wrap: anywhere;
+}
+.staples-preview-card h2 {
+    margin: 12px 0 6px;
+    font-size: 16px;
+    font-weight: 600;
+}
+.staples-preview-card p {
+    margin: 4px 0;
+}
+.staples-preview-image {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 4 / 3;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    overflow: hidden;
+    color: var(--muted);
+}
+.staples-preview-image > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+.staples-preview-image .supplier-product-image {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+    background: white;
+}
 .product-image .supplier-product-image {
     max-height: 100%;
 }

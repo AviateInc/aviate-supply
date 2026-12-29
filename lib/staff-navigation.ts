@@ -2,6 +2,7 @@ import { can } from "./auth/permissions";
 import type { AccountSession } from "./auth/session";
 import { sandboxOrdersEnabled } from "./sandbox-orders";
 import { staplesReconciliationPath } from "./staples-reconciliation";
+import { staplesCatalogPreviewPath } from "./staples-catalog-preview";
 
 export function staffNavigation(session: AccountSession | null) {
     if (!can(session, "workspace:view")) return [];
@@ -23,6 +24,14 @@ export function staffNavigation(session: AccountSession | null) {
             : []),
         ...(can(session, "platform-status:read")
             ? [{ href: "/admin/platform-status", label: "Platform status" }]
+            : []),
+        ...(can(session, "catalog:read")
+            ? [
+                  {
+                      href: staplesCatalogPreviewPath,
+                      label: "Staples catalog preview",
+                  },
+              ]
             : []),
         ...(can(session, "finance:read")
             ? [{ href: "/admin/finance", label: "Finance" }]
