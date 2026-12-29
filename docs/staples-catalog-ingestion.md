@@ -33,4 +33,4 @@ The January 29, 2027 exhibit was staged locally with 25,045 rows across 25,031 d
 
 Open **Admin → Staples catalog preview** with catalog staff or platform administrator access. Search by Staples SKU or product name to see the supplier image, order unit and pack quantity for each staged match. The preview loads images on demand from the supplier URLs in the workbook. Rows marked for deletion stay out of the preview. Multiple rows for a SKU remain visible for review by unit.
 
-The preview reads the latest dated exhibit from private staging and includes partner cost for authorized staff. Rows with no price or a zero cost display the cost as unavailable. Storefront publication and supplier image rights checks remain separate from the preview.
+The preview reads the latest dated exhibit from private staging and displays partner cost in dollars rounded to the nearest cent. Rows with no price or a zero cost display the cost as unavailable. Storefront publication and supplier image rights checks remain separate from the preview.

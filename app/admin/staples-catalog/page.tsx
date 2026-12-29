@@ -98,7 +98,9 @@ export default async function StaplesCatalogPreview({
                             </p>
                             <p>
                                 Partner cost{" "}
-                                {product.partnerCost ?? "unavailable"}
+                                {product.partnerCost === null
+                                    ? "unavailable"
+                                    : `$${product.partnerCost}`}
                             </p>
                             {product.duplicate && (
                                 <p>Multiple exhibit rows for this SKU</p>

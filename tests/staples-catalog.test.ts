@@ -195,6 +195,7 @@ test("the Staples preview shows images and partner cost to catalog staff and hid
         "https://ac-order.staplesadvantage.com/is/image/Staples/fixture?jpg";
     const product = fixtureRow("0001", "Add");
     product[17] = image;
+    product[30] = "8.4499999999999993";
     const hidden = fixtureRow("0002", "Delete");
     const unpriced = fixtureRow("0003", "No Price Available At This Time");
     assert.equal(
@@ -271,7 +272,7 @@ test("the Staples preview shows images and partner cost to catalog staff and hid
                 packQuantity: 12,
                 duplicate: false,
                 image,
-                partnerCost: "2.010000000000001",
+                partnerCost: "8.45",
             },
         ]);
         assert.deepEqual(

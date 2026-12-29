@@ -81,7 +81,7 @@ export async function readStaplesCatalogPreview(
                pack_quantity AS "packQuantity",duplicate_sku AS duplicate,
                source_fields->>'IMAGE LINK' AS image,
                CASE WHEN action<>'no_price' AND partner_cost>0
-                    THEN partner_cost::text END AS "partnerCost"
+                    THEN round(partner_cost,2)::text END AS "partnerCost"
          FROM staples_catalog_private.exhibit_rows
          WHERE batch_id=$1 AND action<>'delete' AND (
              $2='' OR starts_with(sku,upper($2)) OR strpos(lower(source_fields->>'DESCRIPTION'),lower($2))>0
